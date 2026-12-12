@@ -20,10 +20,11 @@ const kindIcon: Record<NotificationKind, typeof Bell> = {
 
 export interface NotificationsPanelProps {
   initialNotifications: AppNotification[];
+  demo?: boolean;
 }
 
 /** Уведомления пользователя: список и отметка прочтения. */
-export function NotificationsPanel({ initialNotifications }: NotificationsPanelProps) {
+export function NotificationsPanel({ initialNotifications, demo = false }: NotificationsPanelProps) {
   const router = useRouter();
   const [items, setItems] = useState(initialNotifications);
   const [pending, setPending] = useState(false);
@@ -148,8 +149,9 @@ export function NotificationsPanel({ initialNotifications }: NotificationsPanelP
       )}
 
       <p className="mt-4 border-t border-border/70 pt-3 text-[0.65rem] leading-relaxed text-muted">
-        В продакшене фоновые проверки выполняются примерно каждые 30 минут. В демо-режиме новых
-        объявлений не появляется, поэтому проверки могут приходить с пометкой «демо».
+        Фоновые проверки выполняются примерно каждые 30 минут. Уведомление создаётся только при
+        появлении новых объявлений.
+        {demo ? " В демо-каталоге новых объявлений не появляется." : ""}
       </p>
     </Card>
   );

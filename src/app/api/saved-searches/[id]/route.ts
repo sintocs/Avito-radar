@@ -18,7 +18,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const limited = enforceRateLimit(request, "mutation", 20, 60_000);
+  const limited = await enforceRateLimit(request, "mutation", 20, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {
@@ -34,7 +34,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
-  const limited = enforceRateLimit(request, "mutation", 20, 60_000);
+  const limited = await enforceRateLimit(request, "mutation", 20, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {

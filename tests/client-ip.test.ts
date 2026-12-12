@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { enforceRateLimit, getClientIp, normalizeClientIp } from "../src/server/api/request-ip";
+import { setRedisClientForTests } from "../src/server/redis/client";
 
 function requestWith(headers: Record<string, string>): Request {
   return new Request("http://localhost/api/search", { headers });
 }
+
+beforeEach(() => {
+  setRedisClientForTests(null);
+});
 
 describe("getClientIp: защита от подмены X-Forwarded-For", () => {
   it("без TRUST_PROXY игнорирует XFF и X-Real-IP", () => {
@@ -35,9 +40,9 @@ describe("getClientIp: защита от подмены X-Forwarded-For", () => 
     expect(normalizeClientIp("999.999.999.999")).toBeNull();
   });
 
-  it("разные XFF без TRUST_PROXY не создают новые bucket", () => {
+  it("разные XFF без TRUST_PROXY не создают новые bucket", async () => {
     const bucket = `ip-test|${Date.now()}|${Math.random()}`;
-    const first = enforceRateLimit(
+    const first = await enforceRateLimit(
       requestWith({ "x-forwarded-for": "203.0.113.1" }),
       bucket,
       2,
@@ -45,7 +50,7 @@ describe("getClientIp: защита от подмены X-Forwarded-For", () => 
       "",
       { trustProxy: false },
     );
-    const second = enforceRateLimit(
+    const second = await enforceRateLimit(
       requestWith({ "x-forwarded-for": "203.0.113.2" }),
       bucket,
       2,
@@ -53,7 +58,7 @@ describe("getClientIp: защита от подмены X-Forwarded-For", () => 
       "",
       { trustProxy: false },
     );
-    const third = enforceRateLimit(
+    const third = await enforceRateLimit(
       requestWith({ "x-forwarded-for": "203.0.113.3" }),
       bucket,
       2,
@@ -68,9 +73,9 @@ describe("getClientIp: защита от подмены X-Forwarded-For", () => 
     expect(third.result.allowed).toBe(false);
   });
 
-  it("с TRUST_PROXY первый IP XFF становится ключом bucket", () => {
+  it("с TRUST_PROXY первый IP XFF становится ключом bucket", async () => {
     const bucket = `ip-test|${Date.now()}|${Math.random()}`;
-    const first = enforceRateLimit(
+    const first = await enforceRateLimit(
       requestWith({ "x-forwarded-for": "203.0.113.1, 10.0.0.1" }),
       bucket,
       1,
@@ -78,7 +83,7 @@ describe("getClientIp: защита от подмены X-Forwarded-For", () => 
       "",
       { trustProxy: true },
     );
-    const second = enforceRateLimit(
+    const second = await enforceRateLimit(
       requestWith({ "x-forwarded-for": "203.0.113.2, 10.0.0.1" }),
       bucket,
       1,

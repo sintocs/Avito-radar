@@ -32,7 +32,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const limited = enforceRateLimit(request, "mutation", 20, 60_000);
+  const limited = await enforceRateLimit(request, "mutation", 20, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {

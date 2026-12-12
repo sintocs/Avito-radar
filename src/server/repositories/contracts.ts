@@ -1,8 +1,8 @@
 import type { AppNotification, AuthUser, SavedSearch } from "../../lib/types";
 
 /**
- * Контракты хранилищ. Demo-реализация лежит в demo-store.ts;
- * позже заменяется на Prisma-репозитории без изменения сервисов.
+ * Контракты хранилищ. Реализации: demo-store.ts (JSON) и prisma-store.ts (PostgreSQL),
+ * выбор — через getStore() в repositories/index.ts.
  */
 export interface UserRepository {
   findUserByEmail(email: string): Promise<AuthUser | null>;
@@ -18,7 +18,7 @@ export interface SavedSearchRepository {
   updateSavedSearch(
     userId: string,
     id: string,
-    patch: Partial<Pick<SavedSearch, "notify" | "lastCheckedAt" | "newMatchesCount">>,
+    patch: Partial<Pick<SavedSearch, "notify" | "lastCheckedAt" | "newMatchesCount" | "seenListingIds">>,
   ): Promise<SavedSearch | null>;
   deleteSavedSearch(userId: string, id: string): Promise<boolean>;
   listNotifySavedSearches(): Promise<SavedSearch[]>;

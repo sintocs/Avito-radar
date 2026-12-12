@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { GET } from "../src/app/api/search/route";
+import { setRedisClientForTests } from "../src/server/redis/client";
+
+beforeEach(() => {
+  setRedisClientForTests(null);
+});
 
 describe("GET /api/search: route-level контракт", () => {
   it("возвращает 400 на невалидные параметры", async () => {

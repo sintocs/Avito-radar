@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import type { AuthUser } from "../../lib/types";
 import { getAuthSecret, isProduction } from "../config";
-import { demoStore } from "../repositories/demo-store";
+import { getStore } from "../repositories";
 import {
   createSessionToken,
   SESSION_COOKIE_NAME,
@@ -65,7 +65,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     const payload = verifySessionToken(token, getAuthSecret());
     if (!payload) return null;
-    return await demoStore.getUserById(payload.userId);
+    return await getStore().getUserById(payload.userId);
   } catch {
     return null;
   }

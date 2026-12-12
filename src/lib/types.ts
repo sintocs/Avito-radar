@@ -67,6 +67,8 @@ export interface Listing {
    * В продакшене обновляется фоновой задачей, в демо задан в фикстурах.
    */
   marketPrice?: number;
+  /** ID объявления у внешнего провайдера/биржи. У демо-лотов отсутствует. */
+  externalId?: string;
 }
 
 export interface RatingHistoryPoint {
@@ -395,6 +397,8 @@ export interface SavedSearch {
   createdAt: string;
   lastCheckedAt: string;
   newMatchesCount: number;
+  /** ID объявлений, уже показанных пользователю (для будущего refresh). */
+  seenListingIds?: string[];
 }
 
 export type NotificationKind = "new_matches" | "price_drop" | "system";

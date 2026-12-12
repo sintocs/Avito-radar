@@ -7,7 +7,8 @@ import type {
   Seller,
   SellerReview,
 } from "../../../lib/types";
-import { ProviderNotConfiguredError, ProviderRequestError, type ListingProvider } from "../types";
+import { createHash } from "node:crypto";
+import { ProviderNotConfiguredError, ProviderRequestError, type ListingProvider, type ProviderSearchOptions } from "../types";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -203,6 +204,14 @@ export class AvitoProvider implements ListingProvider {
     if (filters.city) url.searchParams.set("city", filters.city);
     if (filters.category) url.searchParams.set("category", filters.category);
     if (filters.condition) url.searchParams.set("condition", filters.condition);
+    if (filters.delivery) url.searchParams.set("delivery", filters.delivery);
+    if (filters.radiusKm !== undefined) url.searchParams.set("radius_km", String(filters.radiusKm));
+    if (filters.minSellerRating !== undefined) {
+      url.searchParams.set("seller_rating_min", String(filters.minSellerRating));
+    }
+    if (filters.publishedWithinDays !== undefined) {
+      url.searchParams.set("published_within_days", String(filters.publishedWithinDays));
+    }
     if (filters.page) url.searchParams.set("page", String(filters.page));
     url.searchParams.set("sort", filters.sort ?? "relevance");
     return url.toString();
@@ -243,7 +252,7 @@ export class AvitoProvider implements ListingProvider {
     return (await response.json()) as RawRecord;
   }
 
-  async searchListings(filters: SearchFilters): Promise<Listing[]> {
+  async searchListings(filters: SearchFilters, _options?: ProviderSearchOptions): Promise<Listing[]> {
     const payload = await this.requestSearch(filters);
     const nested = payload.data && typeof payload.data === "object" ? (payload.data as RawRecord) : payload;
     const rawItems = nested.items ?? nested.listings ?? nested.results;
@@ -257,25 +266,37 @@ export class AvitoProvider implements ListingProvider {
     const title = readString(raw, "title", "name") ?? "Объявление Avito";
     const city = readString(raw, "city", "location") ?? "Москва";
     const sellerId = readString(raw, "seller_id", "user_id", "sellerId") ?? "avito-seller-unknown";
+    const rawId = readString(raw, "id", "listing_id");
+    const url = readString(raw, "url", "link") ?? "https://www.avito.ru";
+    const rawPublishedAt = readString(raw, "published_at", "publishedAt", "created_at");
+    const publishedAt = rawPublishedAt ?? new Date().toISOString();
+    const price = readNumber(raw, "price", "price_value") ?? 0;
+    const deterministicId =
+      rawId ??
+      `avito-${createHash("sha256")
+        .update(`${url}|${title}|${rawPublishedAt ?? ""}|${price}`)
+        .digest("hex")
+        .slice(0, 16)}`;
 
     return {
-      id: readString(raw, "id", "listing_id") ?? `avito-${Math.random().toString(36).slice(2, 10)}`,
+      id: deterministicId,
+      externalId: rawId ?? deterministicId,
       title,
       description: readString(raw, "description", "body") ?? "",
-      price: readNumber(raw, "price", "price_value") ?? 0,
+      price,
       city,
       region: readString(raw, "region"),
       coordinates:
         readNumber(raw, "lat", "latitude") !== undefined && readNumber(raw, "lng", "longitude") !== undefined
           ? { lat: readNumber(raw, "lat", "latitude") as number, lng: readNumber(raw, "lng", "longitude") as number }
           : undefined,
-      publishedAt: readString(raw, "published_at", "publishedAt", "created_at") ?? new Date().toISOString(),
+      publishedAt,
       condition: mapCondition(readString(raw, "condition")),
       category: mapCategory(readString(raw, "category"), title),
       delivery: mapDelivery(readString(raw, "delivery")),
       images: extractImages(raw),
       imageLabels: [],
-      url: readString(raw, "url", "link") ?? "https://www.avito.ru",
+      url,
       sellerId,
       characteristics: extractCharacteristics(raw),
       viewsCount: readNumber(raw, "views_count", "views"),

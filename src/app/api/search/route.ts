@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const limited = enforceRateLimit(request, "search", 60, 60_000);
+  const limited = await enforceRateLimit(request, "search", 60, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {

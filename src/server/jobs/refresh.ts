@@ -1,17 +1,33 @@
 import { searchHref } from "../../lib/search-params";
 import type { SavedSearch } from "../../lib/types";
 import { isDemoMode } from "../config";
-import { demoStore } from "../repositories/demo-store";
-import { searchListings } from "../services/catalog";
+import { getStore, type StoreContract } from "../repositories";
+import {
+  collectMatchingListings,
+  type CatalogOptions,
+  type CollectedMatchingListings,
+} from "../services/catalog";
 
 const THROTTLE_MS = 30 * 60 * 1000;
-const NOTIFICATION_DEDUPE_MS = 24 * 60 * 60 * 1000;
+const NOTIFICATION_DEDUPE_MS = 60 * 1000;
+const MAX_SEEN_IDS = 1_000;
 
 export interface RefreshResult {
   checked: number;
   notificationsCreated: number;
+  newMatches: number;
   skipped: number;
   demo: boolean;
+}
+
+export interface RefreshOptions {
+  force?: boolean;
+  now?: Date;
+  store?: StoreContract;
+  collectListings?: (
+    filters: SavedSearch["filters"],
+    options?: CatalogOptions,
+  ) => Promise<CollectedMatchingListings>;
 }
 
 function hrefFor(search: SavedSearch): string {
@@ -19,18 +35,24 @@ function hrefFor(search: SavedSearch): string {
   return `${base}${base.includes("?") ? "&" : "?"}savedSearch=${search.id}`;
 }
 
+function listingRef(externalId: string | undefined, id: string): string {
+  return externalId ?? id;
+}
+
 /**
- * Обход сохранённых поисков с notify=true.
- * В демо-режиме новых объявлений физически не появляется, поэтому уведомление
- * честно помечается как демо-проверка. Повторы ограничены throttle и суточным dedupe.
+ * Обход notify-поисков с реальной семантикой новых объявлений:
+ * baseline при пустом seenListingIds, затем diff по externalId ?? id.
  */
-export async function runRefresh(options: { force?: boolean; now?: Date } = {}): Promise<RefreshResult> {
+export async function runRefresh(options: RefreshOptions = {}): Promise<RefreshResult> {
   const now = options.now ?? new Date();
   const demo = isDemoMode();
-  const searches = await demoStore.listNotifySavedSearches();
+  const store = options.store ?? getStore();
+  const collect = options.collectListings ?? collectMatchingListings;
+  const searches = await store.listNotifySavedSearches();
 
   let checked = 0;
   let notificationsCreated = 0;
+  let newMatches = 0;
   let skipped = 0;
 
   for (const search of searches) {
@@ -41,32 +63,81 @@ export async function runRefresh(options: { force?: boolean; now?: Date } = {}):
     }
 
     checked += 1;
-    const result = await searchListings(search.filters);
-    const href = hrefFor(search);
-    const dedupeSince = new Date(now.getTime() - NOTIFICATION_DEDUPE_MS).toISOString();
-    const alreadyNotified = await demoStore.hasNotificationSince(search.userId, href, dedupeSince);
-
-    if (result.total > 0 && !alreadyNotified) {
-      await demoStore.createNotification({
-        userId: search.userId,
-        kind: "new_matches",
-        title: "Обновление по сохранённому поиску",
-        body: demo
-          ? `Демо-проверка: ${result.total} объявлений соответствуют запросу «${search.title}»; новых объявлений в демо-каталоге нет.`
-          : `${result.total} объявлений соответствуют запросу «${search.title}».`,
-        href,
-        imageUrl: result.items[0]?.listing.images[0],
-      });
-      notificationsCreated += 1;
-    }
-
-    await demoStore.updateSavedSearch(search.userId, search.id, {
-      lastCheckedAt: now.toISOString(),
-      // Контрактное поле: в demo храним число совпадений на последней проверке,
-      // а не «непрочитанные новые». См. README/docs/api.md.
-      newMatchesCount: result.total,
+    const collected = await collect(search.filters, {
+      bypassProviderCache: true,
+      now,
     });
+    const currentIds = collected.items.map((item) =>
+      listingRef(item.listing.externalId, item.listing.id),
+    );
+    const seen = Array.isArray(search.seenListingIds) ? search.seenListingIds : [];
+
+    let newIds: string[];
+    if (seen.length === 0) {
+      // Поиск мог быть создан без совпадений: baseline пуст, но объявление,
+      // опубликованное после создания/последней проверки, уже является новым.
+      const lastCheckedMs = new Date(search.lastCheckedAt).getTime();
+      const publishedAfterBaseline = collected.items
+        .filter((item) => {
+          if (!Number.isFinite(lastCheckedMs)) return false;
+          const publishedMs = new Date(item.listing.publishedAt).getTime();
+          return Number.isFinite(publishedMs) && publishedMs > lastCheckedMs;
+        })
+        .map((item) => listingRef(item.listing.externalId, item.listing.id));
+
+      if (publishedAfterBaseline.length === 0) {
+        await store.updateSavedSearch(search.userId, search.id, {
+          lastCheckedAt: now.toISOString(),
+          newMatchesCount: 0,
+          seenListingIds: [...new Set(currentIds)].slice(0, MAX_SEEN_IDS),
+        });
+        continue;
+      }
+      newIds = [...new Set(publishedAfterBaseline)];
+    } else {
+      const seenSet = new Set(seen);
+      newIds = [...new Set(currentIds.filter((id) => !seenSet.has(id)))];
+    }
+    newMatches += newIds.length;
+
+    if (newIds.length > 0) {
+      const href = hrefFor(search);
+      const dedupeSince = new Date(now.getTime() - NOTIFICATION_DEDUPE_MS).toISOString();
+      const alreadyNotified = await store.hasNotificationSince(search.userId, href, dedupeSince);
+      if (!alreadyNotified) {
+        const newIdSet = new Set(newIds);
+        const firstNew =
+          collected.items.find((item) =>
+            newIdSet.has(listingRef(item.listing.externalId, item.listing.id)),
+          ) ?? collected.items[0];
+        const firstTitle = firstNew?.listing.title;
+
+        await store.createNotification({
+          userId: search.userId,
+          kind: "new_matches",
+          title: "Новые объявления по сохранённому поиску",
+          body: `Новых объявлений по запросу «${search.title}»: ${newIds.length}.${
+            firstTitle ? ` Первое: «${firstTitle}».` : ""
+          }`,
+          href,
+          imageUrl: firstNew?.listing.images[0],
+        });
+        notificationsCreated += 1;
+      }
+
+      const mergedSeen = [...new Set([...seen, ...currentIds])].slice(-MAX_SEEN_IDS);
+      await store.updateSavedSearch(search.userId, search.id, {
+        lastCheckedAt: now.toISOString(),
+        newMatchesCount: newIds.length,
+        seenListingIds: mergedSeen,
+      });
+    } else {
+      await store.updateSavedSearch(search.userId, search.id, {
+        lastCheckedAt: now.toISOString(),
+        newMatchesCount: 0,
+      });
+    }
   }
 
-  return { checked, notificationsCreated, skipped, demo };
+  return { checked, notificationsCreated, newMatches, skipped, demo };
 }

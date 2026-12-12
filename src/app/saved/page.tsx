@@ -12,6 +12,7 @@ import { SellerAvatar } from "@/components/ui/seller-avatar";
 import { DISCLAIMER_SHORT } from "@/lib/constants";
 import { pluralize } from "@/lib/utils";
 import { getCurrentUser } from "@/server/auth/session";
+import { isDemoMode } from "@/server/config";
 import { getNotifications, getSavedSearches } from "@/server/services/saved-searches";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ const gateBenefits = [
 
 export default async function SavedPage() {
   const user = await getCurrentUser();
+  const demo = isDemoMode();
 
   if (!user) {
     return (
@@ -96,7 +98,9 @@ export default async function SavedPage() {
 
               <p className="mt-5 flex items-start gap-2 text-[0.68rem] leading-relaxed text-muted">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
-                Пароль не нужен. В демо-режиме код показывается на странице входа, письмо не отправляется.
+                {demo
+                  ? "Пароль не нужен. В демо-режиме код показывается на странице входа, письмо не отправляется."
+                  : "Пароль не нужен. Код придёт на почту и будет действовать 10 минут."}
               </p>
             </div>
           </div>
@@ -157,8 +161,8 @@ export default async function SavedPage() {
                 Сохранённые поиски
               </h2>
               <p className="mt-0.5 text-xs text-muted">
-                Счётчик «Совпадения» обновляется фоновой проверкой: сколько объявлений подходит под
-                запрос. Уведомления о проверках — в соседнем блоке.
+                Счётчик показывает новые объявления, найденные при последней фоновой проверке.
+                Отметка уведомлений его не сбрасывает; уведомления о проверках — в соседнем блоке.
               </p>
             </div>
             <Badge tone="neutral" size="sm">
@@ -171,7 +175,7 @@ export default async function SavedPage() {
         </section>
 
         <section id="notifications" aria-labelledby="notifications-title" className="scroll-mt-24">
-          <NotificationsPanel initialNotifications={notifications} />
+          <NotificationsPanel initialNotifications={notifications} demo={demo} />
         </section>
       </div>
 
@@ -183,9 +187,9 @@ export default async function SavedPage() {
           <div>
             <h2 className="font-display text-base font-semibold tracking-tight">Как работают проверки</h2>
             <p className="mt-1.5 max-w-3xl text-[0.8rem] leading-relaxed text-muted">
-              В продакшене фоновый воркер проверяет сохранённые поиски примерно каждые 30 минут и
-              создаёт уведомления о новых совпадениях. В демо-каталоге новых объявлений не появляется,
-              поэтому проверка может быть помечена как демо-событие. Email-рассылка в этой версии не
+              Фоновый воркер проверяет сохранённые поиски примерно каждые 30 минут и создаёт уведомления
+              только о новых совпадениях.
+              {demo ? " В демо-каталоге новых объявлений не появляется." : ""} Email-рассылка не
               подключена — все уведомления остаются в разделе выше.
             </p>
           </div>

@@ -4,6 +4,9 @@ import { ArrowLeft, ArrowUpRight, KeyRound, Mail, Search, ShieldCheck, Sparkles 
 
 import { LoginForm } from "@/components/auth/login-form";
 import { Badge } from "@/components/ui/badge";
+import { isDemoMode } from "@/server/config";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Вход по коду",
@@ -32,6 +35,8 @@ const benefits = [
 ];
 
 export default function LoginPage() {
+  const demo = isDemoMode();
+
   return (
     <section className="relative overflow-hidden">
       <div aria-hidden="true" className="absolute inset-0 -z-20 bg-mesh opacity-70" />
@@ -90,16 +95,29 @@ export default function LoginPage() {
                 })}
               </ul>
 
-              <div className="mt-6 rounded-2xl border border-accent/25 bg-accent-soft/70 p-4">
-                <p className="flex items-center gap-1.5 text-[0.72rem] font-semibold text-accent-strong">
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Демо-режим
-                </p>
-                <p className="mt-1.5 text-[0.74rem] leading-relaxed text-muted">
-                  Письмо не отправляется: после запроса код появится прямо на этой странице. Так можно
-                  пройти вход без реальной почты.
-                </p>
-              </div>
+              {demo ? (
+                <div className="mt-6 rounded-2xl border border-accent/25 bg-accent-soft/70 p-4">
+                  <p className="flex items-center gap-1.5 text-[0.72rem] font-semibold text-accent-strong">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Демо-режим
+                  </p>
+                  <p className="mt-1.5 text-[0.74rem] leading-relaxed text-muted">
+                    Письмо не отправляется: после запроса код появится прямо на этой странице. Так можно
+                    пройти вход без реальной почты.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-6 rounded-2xl border border-border bg-surface/75 p-4">
+                  <p className="flex items-center gap-1.5 text-[0.72rem] font-semibold text-foreground">
+                    <Mail className="h-3.5 w-3.5 text-accent-strong" aria-hidden="true" />
+                    Письмо с кодом
+                  </p>
+                  <p className="mt-1.5 text-[0.74rem] leading-relaxed text-muted">
+                    Код отправляет почтовый провайдер сервиса и действует 10 минут. Если письма нет,
+                    проверьте папку «Спам» или запросите новый код.
+                  </p>
+                </div>
+              )}
 
               <div className="mt-6 border-t border-border pt-5">
                 <p className="text-[0.78rem] leading-relaxed text-muted">

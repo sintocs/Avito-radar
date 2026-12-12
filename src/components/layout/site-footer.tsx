@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { APP_TAGLINE, DISCLAIMER_SHORT } from "@/lib/constants";
+import { isDemoMode } from "@/server/config";
 
 import { Logo } from "./logo";
 
@@ -32,6 +33,8 @@ const footerGroups = [
 ];
 
 export function SiteFooter() {
+  const demo = isDemoMode();
+
   return (
     <footer className="mt-auto border-t border-border bg-surface/40">
       <div className="container-page py-12 sm:py-16">
@@ -44,7 +47,7 @@ export function SiteFooter() {
             <p className="mt-3 text-xs leading-relaxed text-muted">{DISCLAIMER_SHORT}</p>
             <span className="mt-5 inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-[0.7rem] font-medium text-muted">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signal" />
-              Демо-версия · 2026
+              {demo ? "Демо-версия · 2026" : "Версия 1.0 · 2026"}
             </span>
           </div>
 
@@ -70,7 +73,9 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Авито Радар. Независимый демо-проект, не связан с Avito.</p>
+          <p>
+            © 2026 Авито Радар. Независимый {demo ? "демо-проект" : "проект"}, не связан с Avito.
+          </p>
           <p className="max-w-lg sm:text-right">
             Оценки формируются автоматически и не являются обвинением продавца. Проверяйте товар лично
             и не переводите предоплату незнакомым продавцам.

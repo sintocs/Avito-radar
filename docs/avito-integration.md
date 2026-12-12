@@ -38,10 +38,11 @@ AVITO_CLIENT_SECRET="..."
 `AvitoProvider` реализован и покрывает транспорт, OAuth, таймауты, обработку 401/429/5xx и маппинг в `Listing`. При этом:
 
 - в `DEMO_MODE` / `DATA_MODE=demo` провайдер **не вызывается**;
-- текущий поисковый пайплайн каталога читает demo-фикстуры или Prisma, а не провайдер;
-- `getListingProvider()` в `src/server/providers/index.ts` вернёт `AvitoProvider` при `USE_AVITO_PROVIDER=true`, но подключение к `searchListings` — следующий шаг после получения партнёрских endpoint'ов.
-
-Такой дизайн позволяет подготовить интеграцию, не ломая демо и не выдавая заглушку за рабочий поиск.
+- при `USE_AVITO_PROVIDER=true` каталог реально использует `CachedListingProvider(AvitoProvider)`;
+- поиск ограничен `PROVIDER_MAX_PAGES` (default 3), страницы кэшируются `PROVIDER_CACHE_TTL_SECONDS`;
+- `marketPrice` для лотов без цены считается медианой похожих и кэшируется `MARKET_CACHE_TTL_SECONDS`;
+- registry последних объявлений/продавцов/отзывов (10 минут, 500 лотов) обеспечивает карточки и профили;
+- без партнёрских endpoint'ов `searchListings` вернёт `ProviderNotConfiguredError` → API 503; demo не подменяется.
 
 ## OAuth2
 
@@ -68,10 +69,16 @@ AVITO_CLIENT_SECRET="..."
 | `city` | `city` |
 | `category` | `category` |
 | `condition` | `condition` |
+| `delivery` | `delivery` |
+| `radiusKm` | `radius_km` |
+| `minSellerRating` | `seller_rating_min` |
+| `publishedWithinDays` | `published_within_days` |
 | `page` | `page` |
 | `sort` | `sort` |
 
-Маппинг ответа терпим к разным обёрткам: `items`, `listings`, `results`, вложенный `data`. Каждый элемент приводится к `Listing` через defensive-функции (`readString`, `readNumber`, `extractImages`, `extractCharacteristics`). Незнакомые поля игнорируются, отсутствующие получают безопасные значения.
+> `delivery`, `radius_km`, `seller_rating_min`, `published_within_days` — предположения адаптера; перед production их нужно сверить с партнёрской документацией. Неподтверждённые параметры не выдумываются.
+
+Маппинг ответа терпим к разным обёрткам: `items`, `listings`, `results`, вложенный `data`. `id` и `externalId` берутся из raw id; если его нет — используется детерминированный hash от `url|title|publishedAt|price`. Каждый элемент приводится к `Listing` через defensive-функции (`readString`, `readNumber`, `extractImages`, `extractCharacteristics`). Незнакомые поля игнорируются, отсутствующие получают безопасные значения.
 
 Маппинг справочников:
 
@@ -101,7 +108,7 @@ AVITO_CLIENT_SECRET="..."
 ## Ограничения и следующие шаги
 
 1. После получения партнёрской документации — зафиксировать точные пути и схемы ответа, добавить contract-тесты на моках.
-2. Подключить `AvitoProvider` к `searchListings` через отдельный режим (`DATA_MODE=avito` или адаптер поверх `ListingProvider`).
+2. Подключить реальные партнёрские endpoint'ы и сверить имена query-параметров (`delivery`, `radius_km`, `seller_rating_min`, `published_within_days` — предположения адаптера, требуют подтверждения).
 3. Реализовать endpoint'ы продавца/отзывов, если они доступны по договору.
 4. Добавить ретраи с экспоненциальной задержкой для 5xx/сетевых ошибок и circuit breaker.
 5. Синхронизировать `PriceBenchmark` фоновой задачей, обновлять `marketPrice`.

@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const limited = enforceRateLimit(request, "seller-detail", 60, 60_000);
+  const limited = await enforceRateLimit(request, "seller-detail", 60, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {

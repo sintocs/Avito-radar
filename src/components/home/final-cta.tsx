@@ -1,9 +1,13 @@
 import type { CSSProperties } from "react";
 import { Info } from "lucide-react";
 
+import { isDemoMode } from "@/server/config";
+
 import { SearchForm } from "./search-form";
 
 export function FinalCta() {
+  const demo = isDemoMode();
+
   return (
     <section aria-labelledby="cta-title" className="container-page pb-16 pt-16 sm:pb-24 sm:pt-20">
       <div className="relative overflow-hidden rounded-[2rem] bg-[#0B1017] px-6 py-10 text-white shadow-lift sm:px-10 sm:py-14 lg:px-14">
@@ -56,8 +60,10 @@ export function FinalCta() {
 
           <p className="mt-5 flex items-start gap-2 text-[0.68rem] leading-relaxed text-white/60">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            Демо-версия с ограниченным каталогом. Оценки информационные и не гарантируют безопасность
-            сделки. Для поиска регистрация не нужна.
+            {demo
+              ? "Демо-версия с ограниченным каталогом. Оценки информационные и не гарантируют безопасность сделки."
+              : "Оценки информационные и не гарантируют безопасность сделки."}{" "}
+            Для поиска регистрация не нужна.
           </p>
         </div>
       </div>

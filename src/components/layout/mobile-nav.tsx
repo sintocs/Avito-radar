@@ -107,7 +107,7 @@ export function MobileNav({ open, onClose, user, unreadCount, className }: Mobil
         </div>
 
         <p className="mt-4 px-3 text-xs leading-relaxed text-muted">
-          Демо-версия. Оценки носят информационный характер и не гарантируют безопасность сделки.
+          Оценки носят информационный характер и не гарантируют безопасность сделки.
         </p>
       </nav>
     </div>

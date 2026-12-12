@@ -52,14 +52,14 @@ export function getClientIp(request: Request, options: ClientIpOptions = {}): st
   return normalizeClientIp(request.headers.get("x-real-ip")) ?? "local";
 }
 
-export function enforceRateLimit(
+export async function enforceRateLimit(
   request: Request,
   bucket: string,
   limit: number,
   windowMs: number,
   extraKey = "",
   options: ClientIpOptions = {},
-): { key: string; result: RateLimitResult } {
+): Promise<{ key: string; result: RateLimitResult }> {
   const key = `${bucket}:${getClientIp(request, options)}${extraKey ? `:${extraKey}` : ""}`;
-  return { key, result: consumeRateLimit(key, limit, windowMs) };
+  return { key, result: await consumeRateLimit(key, limit, windowMs) };
 }

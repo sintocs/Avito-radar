@@ -43,6 +43,15 @@ function stateFilePath(): string {
   return path.join(process.cwd(), ".data", "demo-state.json");
 }
 
+function normalizeSavedSearch(search: SavedSearch): SavedSearch {
+  return {
+    ...search,
+    seenListingIds: Array.isArray(search.seenListingIds)
+      ? search.seenListingIds.filter((id): id is string => typeof id === "string")
+      : [],
+  };
+}
+
 function sanitizeState(raw: unknown): DemoState {
   if (!raw || typeof raw !== "object") return emptyState();
   const record = raw as Record<string, unknown>;
@@ -56,13 +65,15 @@ function sanitizeState(raw: unknown): DemoState {
       )
     : [];
   const savedSearches = Array.isArray(record.savedSearches)
-    ? record.savedSearches.filter(
-        (item): item is SavedSearch =>
-          Boolean(item) &&
-          typeof item === "object" &&
-          typeof (item as SavedSearch).id === "string" &&
-          typeof (item as SavedSearch).userId === "string",
-      )
+    ? record.savedSearches
+        .filter(
+          (item): item is SavedSearch =>
+            Boolean(item) &&
+            typeof item === "object" &&
+            typeof (item as SavedSearch).id === "string" &&
+            typeof (item as SavedSearch).userId === "string",
+        )
+        .map(normalizeSavedSearch)
     : [];
   const notifications = Array.isArray(record.notifications)
     ? record.notifications.filter(
@@ -189,7 +200,8 @@ export const demoStore: StoreContract = {
     const state = await readState();
     return state.savedSearches
       .filter((search) => search.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(normalizeSavedSearch);
   },
 
   async countSavedSearches(userId: string): Promise<number> {
@@ -200,13 +212,14 @@ export const demoStore: StoreContract = {
   async createSavedSearch(input: Omit<SavedSearch, "id" | "createdAt" | "lastCheckedAt" | "newMatchesCount">): Promise<SavedSearch> {
     return mutate((state) => {
       const now = new Date().toISOString();
-      const search: SavedSearch = {
+      const search: SavedSearch = normalizeSavedSearch({
         ...input,
         id: `ss_${randomUUID()}`,
         createdAt: now,
         lastCheckedAt: now,
         newMatchesCount: 0,
-      };
+        seenListingIds: Array.isArray(input.seenListingIds) ? input.seenListingIds : [],
+      });
       state.savedSearches.push(search);
       return search;
     });
@@ -215,13 +228,13 @@ export const demoStore: StoreContract = {
   async updateSavedSearch(
     userId: string,
     id: string,
-    patch: Partial<Pick<SavedSearch, "notify" | "lastCheckedAt" | "newMatchesCount">>,
+    patch: Partial<Pick<SavedSearch, "notify" | "lastCheckedAt" | "newMatchesCount" | "seenListingIds">>,
   ): Promise<SavedSearch | null> {
     return mutate((state) => {
       const search = state.savedSearches.find((item) => item.id === id && item.userId === userId);
       if (!search) return null;
       Object.assign(search, patch);
-      return search;
+      return normalizeSavedSearch(search);
     });
   },
 
@@ -236,7 +249,7 @@ export const demoStore: StoreContract = {
 
   async listNotifySavedSearches(): Promise<SavedSearch[]> {
     const state = await readState();
-    return state.savedSearches.filter((search) => search.notify);
+    return state.savedSearches.filter((search) => search.notify).map(normalizeSavedSearch);
   },
 
   async listNotifications(userId: string): Promise<AppNotification[]> {

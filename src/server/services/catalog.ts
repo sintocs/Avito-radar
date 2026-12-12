@@ -1,5 +1,8 @@
 import { CATEGORIES, CITY_OPTIONS, CONDITIONS } from "../../lib/constants";
 import type {
+  Listing,
+  ListingAnalysis,
+  ListingWithAnalysis,
   NormalizedSearch,
   ParsedQuery,
   SearchFacets,
@@ -12,10 +15,8 @@ import type {
   SellerProfile,
   SellerReview,
   SortKey,
-  ListingWithAnalysis,
-  ListingAnalysis,
 } from "../../lib/types";
-import { getDataMode } from "../config";
+import { getDataMode, getProviderMaxPages, isAvitoProviderEnabled } from "../config";
 import type { CatalogData } from "../data/types";
 import { loadDatabaseCatalog } from "../data/load";
 import { getDemoDataset } from "../demo/data";
@@ -25,9 +26,30 @@ import { evaluateRelevance, passesRelevanceFilter } from "../analysis/relevance"
 import { analyzeSeller } from "../analysis/seller-trust";
 import { analyzeListing } from "../analysis/listing-score";
 import { stemTokenize } from "../analysis/text";
+import { getListingProvider } from "../providers";
+import { ProviderNotConfiguredError, type ListingProvider } from "../providers/types";
+import { enrichProviderMarketPrices } from "./provider-market";
+import {
+  getProviderRegistryData,
+  rememberProviderData,
+} from "./provider-registry";
 
 const PER_PAGE = 12;
 const DAY_MS = 86_400_000;
+
+export interface CatalogOptions {
+  provider?: ListingProvider;
+  bypassProviderCache?: boolean;
+  now?: Date;
+}
+
+export interface CollectedMatchingListings {
+  data: CatalogData;
+  normalized: NormalizedSearch;
+  parsed: ParsedQuery;
+  items: ListingWithAnalysis[];
+  startedAt: number;
+}
 
 interface Position {
   lat: number;
@@ -118,7 +140,7 @@ function matchesDelivery(delivery: SearchFilters["delivery"], listingDelivery: s
 }
 
 function matchesCityRadius(
-  listing: CatalogData["listings"][number],
+  listing: Listing,
   city: string | undefined,
   radiusKm: number | undefined,
 ): boolean {
@@ -126,13 +148,15 @@ function matchesCityRadius(
   if (radiusKm && radiusKm > 0) {
     const center = cityCenter(city);
     if (!center) return listing.city === city;
-    if (!listing.coordinates) return false;
+    // Провайдер может не отдавать координаты: в этом случае доверяем
+    // городу из ответа, иначе радиус-фильтр ошибочно отсечёт всю выдачу.
+    if (!listing.coordinates) return listing.city === city;
     return haversineDistanceKm(center, listing.coordinates) <= radiusKm;
   }
   return listing.city === city;
 }
 
-function comparablePricesFor(listing: CatalogData["listings"][number], allListings: CatalogData["listings"]): number[] {
+function comparablePricesFor(listing: Listing, allListings: Listing[]): number[] {
   if (listing.marketPrice) return [];
   const ownTokens = new Set(stemTokenize(listing.title));
   if (ownTokens.size === 0) return [];
@@ -237,7 +261,6 @@ function buildSummary(items: ListingWithAnalysis[]): SearchSummary {
     medianPrice: Math.round(calculateMedian(prices)),
     minPrice: Math.min(...prices),
     maxPrice: Math.max(...prices),
-    // Доля уникальных продавцов с низким риском накрутки, а не доля объявлений.
     lowRiskShare: sellers.size > 0 ? Math.round((lowRiskSellers.size / sellers.size) * 100) : 0,
     averageScore: Math.round(averageScore),
   };
@@ -256,6 +279,52 @@ interface AnalysisContext {
   now: Date;
 }
 
+function createSellerStubFor(
+  sellerId: string,
+  city: string,
+  now: Date,
+  activeListings = 1,
+): Seller {
+  return {
+    id: sellerId,
+    name: "Продавец",
+    city,
+    rating: 0,
+    reviewsCount: 0,
+    joinedAt: now.toISOString(),
+    activeListings,
+    closedDeals: 0,
+    isVerified: false,
+    isBusiness: false,
+    reviewBreakdown: { positive: 0, neutral: 0, negative: 0 },
+    ratingHistory: [],
+  };
+}
+
+function createSellerStub(listing: Listing, now: Date, activeListings = 1): Seller {
+  return createSellerStubFor(listing.sellerId, listing.city, now, activeListings);
+}
+
+function ensureSellers(data: CatalogData, now: Date): CatalogData {
+  if (data.listings.every((listing) => data.sellers.some((seller) => seller.id === listing.sellerId))) {
+    return data;
+  }
+  const sellers = [...data.sellers];
+  const known = new Set(sellers.map((seller) => seller.id));
+  for (const listing of data.listings) {
+    if (known.has(listing.sellerId)) continue;
+    known.add(listing.sellerId);
+    sellers.push(
+      createSellerStub(
+        listing,
+        now,
+        data.listings.filter((item) => item.sellerId === listing.sellerId).length,
+      ),
+    );
+  }
+  return { ...data, sellers };
+}
+
 function sellerAnalysisFor(context: AnalysisContext, sellerId: string): SellerAnalysis {
   const cached = context.sellerAnalysisCache.get(sellerId);
   if (cached) return cached;
@@ -268,8 +337,9 @@ function sellerAnalysisFor(context: AnalysisContext, sellerId: string): SellerAn
 
 function analyzeForContext(
   context: AnalysisContext,
-  listing: CatalogData["listings"][number],
+  listing: Listing,
   parsed: ParsedQuery,
+  useComparableFallback: boolean,
 ): ListingWithAnalysis | null {
   const seller = context.sellerMap.get(listing.sellerId);
   if (!seller) return null;
@@ -281,12 +351,12 @@ function analyzeForContext(
     parsed,
     allListings: context.data.listings,
     now: context.now,
-    comparablePrices: comparablePricesFor(listing, context.data.listings),
+    comparablePrices: useComparableFallback ? comparablePricesFor(listing, context.data.listings) : undefined,
   });
   return { listing, seller, analysis, sellerAnalysis };
 }
 
-function createContext(data: CatalogData): AnalysisContext {
+function createContext(data: CatalogData, now: Date): AnalysisContext {
   const reviewsBySeller = new Map<string, SellerReview[]>();
   for (const review of data.reviews) {
     const list = reviewsBySeller.get(review.sellerId) ?? [];
@@ -298,18 +368,114 @@ function createContext(data: CatalogData): AnalysisContext {
     sellerMap: new Map(data.sellers.map((seller) => [seller.id, seller])),
     reviewsBySeller,
     sellerAnalysisCache: new Map(),
-    now: new Date(),
+    now,
   };
 }
 
-/** Поиск по каталогу: NL-запрос + URL-фильтры, анализ, сортировка, фасеты и пагинация. */
-export async function searchListings(filters: SearchFilters): Promise<SearchResult> {
-  const startedAt = Date.now();
-  const data = await loadCatalogData();
-  const context = createContext(data);
-  const { normalized, parsed } = normalizeSearch(filters);
+function providerFilters(normalized: NormalizedSearch, page: number): SearchFilters {
+  return {
+    q: normalized.q,
+    minPrice: normalized.minPrice,
+    maxPrice: normalized.maxPrice,
+    city: normalized.city,
+    radiusKm: normalized.radiusKm,
+    condition: normalized.condition,
+    category: normalized.category,
+    delivery: normalized.delivery,
+    minSellerRating: normalized.minSellerRating,
+    publishedWithinDays: normalized.publishedWithinDays,
+    sort: normalized.sort,
+    page,
+  };
+}
 
+function providerForRequest(options: CatalogOptions): ListingProvider | null {
+  if (options.provider) return options.provider;
+  if (isAvitoProviderEnabled()) return getListingProvider();
+  return null;
+}
+
+async function loadProviderCatalogData(
+  normalized: NormalizedSearch,
+  options: CatalogOptions,
+  provider: ListingProvider,
+  now: Date,
+): Promise<CatalogData> {
+  if (!provider.isConfigured()) {
+    throw new ProviderNotConfiguredError(
+      "Провайдер объявлений не настроен. Задайте официальные параметры Avito или используйте demo-режим.",
+    );
+  }
+
+  const maxPages = getProviderMaxPages();
+  const seenIds = new Set<string>();
+  const collected: Listing[] = [];
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const pageListings = await provider.searchListings(providerFilters(normalized, page), {
+      bypassCache: options.bypassProviderCache,
+    });
+    if (pageListings.length === 0) break;
+
+    let added = 0;
+    for (const listing of pageListings) {
+      const key = listing.externalId ?? listing.id;
+      if (seenIds.has(key)) continue;
+      seenIds.add(key);
+      collected.push(listing);
+      added += 1;
+    }
+    if (added === 0) break;
+  }
+
+  const listings = await enrichProviderMarketPrices(collected);
+  const sellers: Seller[] = [];
+  const reviews: SellerReview[] = [];
+  const sellerIds = [...new Set(listings.map((listing) => listing.sellerId))];
+
+  for (const sellerId of sellerIds) {
+    let seller: Seller | null = null;
+    try {
+      seller = await provider.getSeller(sellerId);
+    } catch {
+      seller = null;
+    }
+
+    let sellerReviews: SellerReview[] = [];
+    try {
+      sellerReviews = await provider.getSellerReviews(sellerId);
+    } catch {
+      sellerReviews = [];
+    }
+
+    const sellerListings = listings.filter((listing) => listing.sellerId === sellerId);
+    sellers.push(
+      seller ??
+        createSellerStubFor(
+          sellerId,
+          sellerListings[0]?.city ?? "Москва",
+          now,
+          sellerListings.length,
+        ),
+    );
+    reviews.push(...sellerReviews);
+  }
+
+  const data: CatalogData = { listings, sellers, reviews, demo: false };
+  rememberProviderData(data);
+  return data;
+}
+
+function filterAndAnalyze(
+  data: CatalogData,
+  normalized: NormalizedSearch,
+  parsed: ParsedQuery,
+  now: Date,
+  useComparableFallback: boolean,
+): ListingWithAnalysis[] {
+  const context = createContext(data, now);
   const filtered: ListingWithAnalysis[] = [];
+
   for (const listing of data.listings) {
     if (normalized.minPrice !== undefined && listing.price < normalized.minPrice) continue;
     if (normalized.maxPrice !== undefined && listing.price > normalized.maxPrice) continue;
@@ -331,18 +497,47 @@ export async function searchListings(filters: SearchFilters): Promise<SearchResu
     const relevance = evaluateRelevance(listing, parsed);
     if (!passesRelevanceFilter(relevance, parsed)) continue;
 
-    const item = analyzeForContext(context, listing, parsed);
+    const item = analyzeForContext(context, listing, parsed, useComparableFallback);
     if (item) filtered.push(item);
   }
 
-  const sorted = sortAnalyses(filtered, normalized.sort);
+  return filtered;
+}
+
+/** Собирает все совпадения с анализом без пагинации: для search, refresh и baseline. */
+export async function collectMatchingListings(
+  filters: SearchFilters,
+  options: CatalogOptions = {},
+): Promise<CollectedMatchingListings> {
+  const startedAt = Date.now();
+  const { normalized, parsed } = normalizeSearch(filters);
+  const now = options.now ?? new Date();
+  const provider = providerForRequest(options);
+  const data = provider
+    ? await loadProviderCatalogData(normalized, options, provider, now)
+    : await loadCatalogData();
+  const prepared = ensureSellers(data, now);
+  const items = sortAnalyses(
+    filterAndAnalyze(prepared, normalized, parsed, now, !provider),
+    normalized.sort,
+  );
+  return { data: prepared, normalized, parsed, items, startedAt };
+}
+
+/** Поиск по каталогу: NL-запрос + URL-фильтры, анализ, сортировка, фасеты и пагинация. */
+export async function searchListings(
+  filters: SearchFilters,
+  options: CatalogOptions = {},
+): Promise<SearchResult> {
+  const collected = await collectMatchingListings(filters, options);
+  const { normalized, parsed, items: sorted, data } = collected;
   const total = sorted.length;
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
   const page = Math.min(normalized.page, totalPages);
   const start = (page - 1) * PER_PAGE;
   const items = sorted.slice(start, start + PER_PAGE);
 
-  const result: SearchResult = {
+  return {
     query: { ...normalized, page },
     parsed,
     items,
@@ -353,24 +548,84 @@ export async function searchListings(filters: SearchFilters): Promise<SearchResu
     summary: buildSummary(sorted),
     facets: buildFacets(sorted),
     demo: data.demo,
-    tookMs: Math.max(0, Date.now() - startedAt),
+    tookMs: Math.max(0, Date.now() - collected.startedAt),
   };
-  return result;
 }
 
 export async function getListingDetail(id: string, q?: string): Promise<ListingWithAnalysis | null> {
-  const data = await loadCatalogData();
-  const listing = data.listings.find((item) => item.id === id);
+  const now = new Date();
+  const providerMode = isAvitoProviderEnabled();
+  const data = providerMode ? getProviderRegistryData() : await loadCatalogData();
+  const listing = data.listings.find((item) => item.id === id || item.externalId === id);
   if (!listing) return null;
-  const context = createContext(data);
-  return analyzeForContext(context, listing, parseQuery(q ?? ""));
+  const prepared = ensureSellers(data, now);
+  return analyzeForContext(createContext(prepared, now), listing, parseQuery(q ?? ""), !providerMode);
 }
 
 export async function getSellerProfile(id: string): Promise<SellerProfile | null> {
+  const now = new Date();
+
+  if (isAvitoProviderEnabled()) {
+    const provider = getListingProvider();
+    const registry = getProviderRegistryData();
+    let seller: Seller | null = null;
+    try {
+      seller = await provider.getSeller(id);
+    } catch {
+      seller = null;
+    }
+    if (!seller) {
+      seller = registry.sellers.find((item) => item.id === id) ?? null;
+    }
+
+    let reviews: SellerReview[] = [];
+    try {
+      reviews = await provider.getSellerReviews(id);
+    } catch {
+      reviews = registry.reviews.filter((review) => review.sellerId === id);
+    }
+    if (reviews.length === 0) {
+      reviews = registry.reviews.filter((review) => review.sellerId === id);
+    }
+
+    const sellerListings = registry.listings.filter((listing) => listing.sellerId === id);
+    if (!seller && sellerListings.length === 0) return null;
+    const profileSeller: Seller = seller ?? createSellerStub(sellerListings[0], now, sellerListings.length);
+
+    const data = ensureSellers(
+      {
+        listings: registry.listings,
+        sellers: [profileSeller],
+        reviews,
+        demo: false,
+      },
+      now,
+    );
+    const context = createContext(data, now);
+    const sellerAnalysis = sellerAnalysisFor(context, profileSeller.id);
+    const parsed = parseQuery("");
+    const listings = sellerListings
+      .slice()
+      .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime())
+      .map((listing) => {
+        const analysis: ListingAnalysis = analyzeListing({
+          listing,
+          seller: profileSeller,
+          sellerAnalysis,
+          parsed,
+          allListings: registry.listings,
+          now,
+        });
+        return { listing, seller: profileSeller, analysis, sellerAnalysis };
+      });
+
+    return { seller: profileSeller, analysis: sellerAnalysis, listings, reviews, demo: false };
+  }
+
   const data = await loadCatalogData();
   const seller = data.sellers.find((item) => item.id === id);
   if (!seller) return null;
-  const context = createContext(data);
+  const context = createContext(data, now);
   const parsed = parseQuery("");
   const sellerAnalysis = sellerAnalysisFor(context, seller.id);
   const reviews = (context.reviewsBySeller.get(seller.id) ?? [])
@@ -398,13 +653,23 @@ export async function getSellerProfile(id: string): Promise<SellerProfile | null
 }
 
 export async function getFeaturedListing(): Promise<ListingWithAnalysis | null> {
+  if (isAvitoProviderEnabled()) {
+    try {
+      const collected = await collectMatchingListings({ q: "" });
+      if (collected.items.length === 0) return null;
+      return [...collected.items].sort((a, b) => b.analysis.overallScore - a.analysis.overallScore)[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   const data = await loadCatalogData();
   const preferredIds = ["lst-iphone13-clean", "lst-ps5-slim", "lst-macbook-air-m2"];
   const listing =
     preferredIds.map((id) => data.listings.find((item) => item.id === id)).find(Boolean) ?? data.listings[0];
   if (!listing) return null;
-  const context = createContext(data);
-  return analyzeForContext(context, listing, parseQuery(""));
+  const now = new Date();
+  return analyzeForContext(createContext(data, now), listing, parseQuery(""), true);
 }
 
 export async function getCatalogMeta(): Promise<{
@@ -414,6 +679,32 @@ export async function getCatalogMeta(): Promise<{
   cities: number;
   demo: boolean;
 }> {
+  if (isAvitoProviderEnabled()) {
+    let registry = getProviderRegistryData();
+
+    // До первого поиска registry пуст. Пробуем один раз прогреть его через провайдер,
+    // чтобы главная не показывала нули. Ошибка провайдера не ломает страницу.
+    if (registry.listings.length === 0) {
+      try {
+        const provider = getListingProvider();
+        if (provider.isConfigured()) {
+          await collectMatchingListings({ q: "" });
+          registry = getProviderRegistryData();
+        }
+      } catch {
+        // provider недоступен — оставляем пустую статистику/нули
+      }
+    }
+
+    return {
+      listings: registry.listings.length,
+      sellers: new Set(registry.listings.map((listing) => listing.sellerId)).size,
+      reviews: registry.reviews.length,
+      cities: new Set(registry.listings.map((listing) => listing.city)).size,
+      demo: false,
+    };
+  }
+
   const data = await loadCatalogData();
   return {
     listings: data.listings.length,

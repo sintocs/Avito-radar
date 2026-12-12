@@ -2,7 +2,7 @@ import { z } from "zod";
 import { apiError, apiJson, enforceRateLimit, errorFromUnknown, rateLimitedResponse, readJson } from "@/server/api/http";
 import { verifyOtpChallenge } from "@/server/auth/challenges";
 import { buildSessionCookie } from "@/server/auth/session";
-import { demoStore } from "@/server/repositories/demo-store";
+import { getStore } from "@/server/repositories";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,12 +13,12 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const limited = enforceRateLimit(request, "auth-verify", 10, 10 * 60_000);
+  const limited = await enforceRateLimit(request, "auth-verify", 10, 10 * 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   try {
     const { challengeId, code } = await readJson(request, schema);
-    const verification = verifyOtpChallenge(challengeId, code);
+    const verification = await verifyOtpChallenge(challengeId, code);
 
     if (!verification.ok) {
       switch (verification.code) {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const user = await demoStore.findOrCreateUser(verification.email);
+    const user = await getStore().findOrCreateUser(verification.email);
     const response = apiJson({ user });
     const cookie = buildSessionCookie(user);
     response.cookies.set(cookie.name, cookie.value, cookie.options);

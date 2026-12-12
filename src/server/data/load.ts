@@ -94,6 +94,7 @@ export async function loadDatabaseCatalog(): Promise<CatalogData> {
     viewsCount: row.viewsCount ?? undefined,
     source: row.source === "avito" ? "avito" : "demo",
     marketPrice: row.marketPrice ?? undefined,
+    externalId: row.externalId ?? undefined,
   }));
 
   const reviews: SellerReview[] = reviewRows.map((row) => ({

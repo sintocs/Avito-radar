@@ -34,6 +34,8 @@ npm run dev
 
 `.env` не коммитится: в репозитории только `.env.example` с безопасными плейсхолдерами.
 
+Для demo без Redis оставьте `REDIS_URL` пустым (в локальном `.env` уже так) или запустите `docker compose up -d redis`; иначе OTP-хранилище будет считать Redis настроенным и вернёт 503 при недоступности.
+
 Откройте `http://localhost:3000`.
 
 Вход в аккаунт:
@@ -75,19 +77,19 @@ UI (App Router, серверные компоненты)
         ├── src/server/data/load.ts            — demo-фикстуры или Prisma
         ├── src/server/demo/data.ts            — 63 объявления, 7 продавцов, 148 отзывов
         ├── src/server/providers/*             — ListingProvider / Demo / Avito (официальный API)
-        └── src/server/auth/*, repositories/*  — OTP, сессия, demo file-store
+        └── src/server/auth/*, repositories/*  — OTP, сессия, demo/Prisma store
 ```
 
 Подробнее — [`docs/architecture.md`](docs/architecture.md).
 
 ### Режимы данных
 
-| `DATA_MODE` | Источник каталога | БД нужна |
+| `DATA_MODE` | Источник каталога и пользовательских данных | БД нужна |
 | --- | --- | --- |
-| `demo` (по умолчанию) | `src/server/demo/data.ts` | нет |
-| `database` | Prisma + PostgreSQL | да |
+| `demo` (по умолчанию) | фикстуры каталога + `.data/demo-state.json` | нет |
+| `database` | Prisma + PostgreSQL для каталога, пользователей, поисков и уведомлений | да |
 
-Сохранённые поиски и уведомления в MVP всегда используют demo file-store (`.data/demo-state.json`, атомарная запись, fallback в память). Prisma-модели для них уже описаны — это следующий шаг миграции.
+Выбор хранилища пользовательских данных — `getStore()` из `src/server/repositories/index.ts`: `demoStore` при `DATA_MODE=demo`, `PrismaStore` при `DATA_MODE=database`. OTP-хранилище — Redis при `REDIS_URL`, иначе in-memory fallback.
 
 ## PostgreSQL (опционально)
 
@@ -113,6 +115,8 @@ npm run dev
 
 `prisma/seed.ts` пересоздаёт только каталог (продавцов, объявления, отзывы, снапшоты, бенчмарки) и не удаляет пользователей. Сид идемпотентен по результату.
 
+В режиме `database` пользователи, сохранённые поиски и уведомления хранятся в PostgreSQL через `PrismaStore`; demo-файл `.data/demo-state.json` не используется. OTP и rate limit используют Redis при `REDIS_URL`, иначе — память процесса.
+
 Режим `database` реализован, но основная проверенная конфигурация MVP — `demo`; перед production его нужно прогнать на реальной БД.
 
 ## Переменные окружения
@@ -122,6 +126,10 @@ npm run dev
 | `DEMO_MODE` | `true` — OTP-код возвращается в API | `true` |
 | `DATA_MODE` | `demo` / `database` | `demo` |
 | `DATABASE_URL` | PostgreSQL для Prisma | локальный docker-compose |
+| `REDIS_URL` | Redis для rate limit/OTP и JSON-кэша; пусто — in-memory fallback | пусто |
+| `PROVIDER_CACHE_TTL_SECONDS` | TTL кэша страниц провайдера | `180` |
+| `PROVIDER_MAX_PAGES` | Максимум страниц provider-окна (1–10) | `3` |
+| `MARKET_CACHE_TTL_SECONDS` | TTL кэша медиан marketPrice | `3600` |
 | `AUTH_SECRET` | HMAC-секрет сессионной cookie (>=16 символов) | dev-значение |
 | `CRON_SECRET` | Bearer/query-секрет для `/api/cron/refresh` | dev-значение |
 | `DEMO_STATE_PATH` | Путь к JSON demo-хранилища | `.data/demo-state.json` |
@@ -133,7 +141,10 @@ npm run dev
 | `AVITO_OAUTH_PATH` | Путь OAuth2 token endpoint | `/token` |
 | `AVITO_CLIENT_ID` / `AVITO_CLIENT_SECRET` | OAuth2 client_credentials | пусто |
 | `WORKER_INTERVAL_MS` | Интервал воркера | `1800000` (30 мин) |
-| `SMTP_URL` | Зарезервировано под email-адаптер | пусто |
+| `SMTP_URL` | SMTP-транспорт для OTP-писем | пусто |
+| `RESEND_API_KEY` | Resend API key (приоритетнее SMTP) | пусто |
+| `RESEND_API_URL` | Resend endpoint | `https://api.resend.com/emails` |
+| `EMAIL_FROM` | Отправитель OTP-писем | demo-адрес |
 
 Секреты не коммитятся: `.env` в `.gitignore`, в репозитории есть только `.env.example`.
 
@@ -150,7 +161,7 @@ npm run dev
 - маппит ответ в контракт `Listing`;
 - если не настроен — бросает `ProviderNotConfiguredError`, а не падает молча.
 
-> На текущем этапе `AvitoProvider` **не подключён к поисковому пайплайну** `searchListings`: `USE_AVITO_PROVIDER=true` только выбирает провайдера через `getListingProvider()`. Реальный поиск заработает после оформления партнёрского доступа и фиксации endpoint'ов. Демо и `DATA_MODE=database` работают без Avito.
+> При `USE_AVITO_PROVIDER=true` каталог использует `CachedListingProvider(AvitoProvider)`: поисковый пайплайн собирает до `PROVIDER_MAX_PAGES` страниц, кэширует их (`PROVIDER_CACHE_TTL_SECONDS`), локально фильтрует/сортирует/пагинирует и заполняет `marketPrice` медианой (`MARKET_CACHE_TTL_SECONDS`). Без флага demo/database работают как раньше. Доступ к Avito — только официальный партнёрский API, без scraping.
 
 Подробности и ограничения — [`docs/avito-integration.md`](docs/avito-integration.md).
 
@@ -162,9 +173,27 @@ npm run dev
 - `POST /api/auth/logout`, `GET /api/auth/me`.
 - Пароли и лишние ПДн не хранятся; email — минимально необходимое.
 
-В `DEMO_MODE=true` API возвращает `demoCode` для UI. В production отправка писем пока не подключена: запрос кода честно отвечает `503 EMAIL_DELIVERY_UNAVAILABLE`.
+В `DEMO_MODE=true` API возвращает `demoCode` для UI и не отправляет письмо. В production `DEMO_MODE=false` код уходит через Resend или SMTP; без настроенного провайдера/`EMAIL_FROM` запрос возвращает `503 EMAIL_DELIVERY_UNAVAILABLE`.
 
-OTP-challenges и rate-limit живут в памяти процесса. Для multi-instance production нужен Redis/БД — см. [`docs/architecture.md`](docs/architecture.md).
+OTP-хранилище: при `REDIS_URL` — Redis hash `ar:otp:<id>` с TTL 10 минут; без Redis — in-memory Map. Если Redis задан, но недоступен, OTP не падает молча в память: API вернёт `503 AUTH_STORAGE_UNAVAILABLE`. Rate limit при ошибке Redis безопасно откатывается в память.
+
+## Production: Redis и email
+
+```bash
+docker compose up -d          # PostgreSQL + Redis
+```
+
+```env
+REDIS_URL="redis://localhost:6379"
+RESEND_API_KEY="..."
+EMAIL_FROM="Авито Радар <no-reply@example.com>"
+# или SMTP_URL="smtps://user:pass@smtp.example.com:465"
+```
+
+- Rate limit — Redis fixed-window (Lua `INCR`+`PEXPIRE`) при `REDIS_URL`, иначе in-memory token bucket. При ошибке Redis — fallback в память с однократным предупреждением.
+- OTP — Redis hash с TTL и атомарным инкрементом попыток; без Redis — память. Падение Redis при настроенном URL → `503 AUTH_STORAGE_UNAVAILABLE`.
+- Email — Resend, если задан `RESEND_API_KEY`, иначе SMTP. `EMAIL_FROM` обязателен. Ошибка отправки → `502 EMAIL_DELIVERY_FAILED`; код и секреты не логируются.
+- Redis и SMTP/Resend-клиенты вынесены в `serverExternalPackages`, соединения не создаются при импорте и в demo.
 
 ## REST API
 
@@ -192,7 +221,7 @@ OTP-challenges и rate-limit живут в памяти процесса. Для
 
 Примеры и полные схемы — [`docs/api.md`](docs/api.md).
 
-Лимиты (in-memory token bucket по IP): поиск 60/мин, запрос OTP 5/10 мин, проверка OTP 10/10 мин, мутации 20/мин, cron 10/мин. При превышении — `429` + `Retry-After`.
+Лимиты (Redis fixed-window или in-memory fallback по IP): поиск 60/мин, запрос OTP 5/10 мин, проверка OTP 10/10 мин, мутации 20/мин, cron 10/мин. При превышении — `429` + `Retry-After`.
 
 ## Методология оценки объявления
 
@@ -238,12 +267,12 @@ OTP-challenges и rate-limit живут в памяти процесса. Для
 
 ## Фоновые задачи
 
-- `src/server/jobs/refresh.ts` — обходит `notify=true` сохранённые поиски, throttle 30 минут, дедупликация уведомлений 24 часа, обновляет `lastCheckedAt`.
+- `src/server/jobs/refresh.ts` — обходит `notify=true` поиски, throttle 30 минут, сравнивает `externalId ?? id` с `seenListingIds`, создаёт уведомление только о новых, обновляет `lastCheckedAt`/`newMatchesCount`.
 - `scripts/worker.ts` — локальный loop с graceful shutdown (`SIGINT`/`SIGTERM`): `npm run worker`.
 - `GET/POST /api/cron/refresh` — защищён `CRON_SECRET` через `Authorization: Bearer`, `x-cron-secret` или `?secret=`.
 - `vercel.json` содержит cron раз в 30 минут: Vercel автоматически добавляет `Authorization: Bearer $CRON_SECRET`, если переменная задана.
 
-В demo новых объявлений физически не появляется, поэтому уведомление честно помечается как демо-проверка. `SavedSearch.newMatchesCount` в demo — число совпадений на последней проверке, а не количество непрочитанных новых; уведомления о проверках хранятся отдельно и дедуплицируются. В боевом режиме сюда подключается источник объявлений.
+В demo новых объявлений физически не появляется, поэтому refresh после baseline не создаёт `new_matches`. `SavedSearch.newMatchesCount` — число реально новых совпадений с последней проверки; `seenListingIds` обновляется после каждого refresh. В provider-режиме для поиска новых используется `bypassProviderCache: true`.
 
 ## Безопасность и приватность
 
@@ -254,7 +283,7 @@ OTP-challenges и rate-limit живут в памяти процесса. Для
 - Секрет cron сравнивается timing-safe.
 - Секреты не попадают в клиент; `.env` и `.data/` в `.gitignore`.
 - Ссылки на Avito в демо — поисковые deeplink-заглушки, а не парсинг страниц.
-- Rate limit in-memory не работает между инстансами — для production нужен Redis.
+- Rate limit и OTP используют Redis в multi-instance production; без `REDIS_URL` — только локальный fallback в память.
 
 ## Тесты
 
@@ -262,7 +291,7 @@ OTP-challenges и rate-limit живут в памяти процесса. Для
 npm test
 ```
 
-97 тестов, без БД и сети: парсер запросов, строгая валидация `/api/search`, релевантность (включая strict Pro/Max/Slim/OLED), цена, описание/копирование, 6 компонентов и веса, review-fraud (чистые/средние/высокие данные и отдельные сигналы), seller trust, демо-каталог (фильтры, радиус, сортировки, пагинация, фасеты), HMAC-сессии, OTP, rate limit и защита от подмены XFF, refresh/dedupe/welcome.
+149 тестов, без БД/Redis/Avito/сети: парсер запросов, строгая валидация `/api/search`, релевантность, цена, описание/копирование, 6 компонентов и веса, review-fraud, seller trust, демо-каталог, HMAC-сессии, OTP (memory/Redis-fake), Redis rate limit/fallback, email (mock fetch/nodemailer), PrismaStore, provider-каталог (страницы/дедуп/seller stub), JSON-кэш, market-медианы, Avito mapping и refresh baseline/new/seen/throttle.
 
 ```bash
 npx tsc --noEmit
@@ -270,22 +299,22 @@ npx tsc --noEmit
 
 ## Ограничения MVP
 
-- Нет реальной отправки email (production OTP вернёт 503).
-- Сохранённые поиски и уведомления — demo file-store, не Prisma.
-- OTP-challenges и rate limit — в памяти процесса.
-- `AvitoProvider` — готовый адаптер, но не подключён к поисковому пайплайну: для реального поиска нужно партнёрское соглашение и уточнение endpoint'ов.
+- Реальная отправка email требует настроенного Resend/SMTP и `EMAIL_FROM`; без них production-запрос кода вернёт 503.
+- OTP и rate limit используют Redis при `REDIS_URL`; без Redis fallback в память подходит только для local/single-instance.
+- `AvitoProvider` подключён к `searchListings` при `USE_AVITO_PROVIDER=true`, но требует партнёрских endpoint'ов; поиск ограничен окном `PROVIDER_MAX_PAGES`, registry карточек живёт 10 минут в памяти инстанса (на multi-instance прямая ссылка после TTL может не найтись — нужен Redis/БД-registry).
+- Если seller-endpoint Avito недоступен, продавец строится stub-профилем с rating 0: фильтр `minSellerRating` в provider-режиме может отсечь всю выдачу. При настроенном provider `getCatalogMeta` прогревает registry автоматически; при недоступном provider статистика может оставаться нулевой до первого успешного поиска.
+- HTML-страница `/search` при ненастроенном provider показывает error-boundary с HTTP 200; API при этом возвращает 503 `PROVIDER_NOT_CONFIGURED`.
+- Placeholder-значения `AUTH_SECRET`/`CRON_SECRET` отклоняются в production; используйте случайные строки.
 - Анализ отзывов эвристический, без ML; это объяснимая вероятностная оценка.
 - Демо-фото — SVG-заглушки; их отрисовка — зона UI.
-- Каталог в `DATA_MODE=database` требует проверки на реальной PostgreSQL.
+- В среде разработки нет живых PostgreSQL/Redis/Avito: PrismaStore, Redis-адаптеры и provider-путь проверены моками, перед production нужен smoke на реальных сервисах.
 
 ## Следующие шаги
 
-1. Prisma-репозитории для пользователей, OTP, сохранённых поисков и уведомлений.
-2. Redis для rate limit и распределённых OTP.
-3. Email-адаптер (SMTP/Resend) с шаблоном письма.
-4. Официальный Avito-провайдер: партнёрские endpoint'ы, синхронизация бенчмарков, фоновое обновление.
-5. Больше категорий, ML-модель риска, A/B порогов.
-6. E2E-тесты UI и Playwright-сценарии.
+1. Live-интеграция PostgreSQL/Redis/email и партнёрских endpoint'ов Avito; smoke миграций, OTP/rate limit, отправки писем.
+2. Seller-endpoint Avito и durable registry/БД-кэш карточек для multi-instance.
+3. Больше категорий, ML-модель риска, A/B порогов.
+4. E2E-тесты UI и Playwright-сценарии.
 
 ## Дисклеймеры
 

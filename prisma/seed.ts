@@ -8,6 +8,7 @@ async function main() {
 
   await prisma.$transaction(async (tx) => {
     // Пересоздаём только каталог; пользовательские аккаунты и их поиски не трогаем.
+    // User.welcomeSentAt и SavedSearch.seenListingIds используют значения по умолчанию БД.
     await tx.review.deleteMany();
     await tx.ratingSnapshot.deleteMany();
     await tx.listing.deleteMany();
@@ -54,6 +55,7 @@ async function main() {
         viewsCount: listing.viewsCount ?? null,
         source: listing.source,
         marketPrice: listing.marketPrice ?? null,
+        externalId: listing.externalId ?? null,
       })),
     });
 

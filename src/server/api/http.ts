@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ZodError, type ZodSchema } from "zod";
+import { OtpStorageUnavailableError } from "../auth/challenges";
 import { UnauthorizedError } from "../auth/session";
+import { EmailDeliveryError, EmailDeliveryUnavailableError } from "../email/errors";
 import {
   ProviderNotConfiguredError,
   ProviderRequestError,
@@ -97,6 +99,15 @@ export function errorFromUnknown(error: unknown): NextResponse<ApiErrorBody> {
   }
   if (error instanceof SavedSearchValidationError) {
     return apiError(400, error.code, error.message);
+  }
+  if (error instanceof EmailDeliveryUnavailableError) {
+    return apiError(503, error.code, error.message);
+  }
+  if (error instanceof EmailDeliveryError) {
+    return apiError(502, error.code, error.message);
+  }
+  if (error instanceof OtpStorageUnavailableError) {
+    return apiError(503, error.code, error.message);
   }
   if (error instanceof ProviderNotConfiguredError) {
     return apiError(503, error.code, error.message);

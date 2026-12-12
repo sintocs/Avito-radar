@@ -27,7 +27,8 @@
 | 409 | `SAVED_SEARCH_LIMIT` | Больше 20 сохранённых поисков |
 | 429 | `RATE_LIMITED` / `TOO_MANY_ATTEMPTS` | Лимит запросов/попыток |
 | 500 | `INTERNAL_ERROR` | Внутренняя ошибка |
-| 503 | `EMAIL_DELIVERY_UNAVAILABLE` / `CRON_NOT_CONFIGURED` / `PROVIDER_NOT_CONFIGURED` | Функция не настроена |
+| 502 | `EMAIL_DELIVERY_FAILED` | Провайдер email вернул ошибку/недоступен |
+| 503 | `EMAIL_DELIVERY_UNAVAILABLE` / `AUTH_STORAGE_UNAVAILABLE` / `CRON_NOT_CONFIGURED` / `PROVIDER_NOT_CONFIGURED` | Функция/хранилище не настроены |
 
 ## Лимиты
 
@@ -40,7 +41,7 @@
 | Мутации (saved/notifications) | 20/мин на IP | 429: `Retry-After` |
 | Cron | 10/мин на IP | 429: `Retry-After` |
 
-In-memory; в multi-instance production нужен Redis.
+In-memory token bucket используется только без `REDIS_URL`; с Redis — атомарное fixed-window окно (Lua `INCR`+`PEXPIRE`). При ошибке Redis rate limiter безопасно откатывается в память с однократным предупреждением, запрос не падает. Для multi-instance production Redis обязателен.
 
 IP-ключ: при `TRUST_PROXY=false` (по умолчанию) `X-Forwarded-For`/`X-Real-IP` игнорируются, все прямые клиенты получают ключ `local`. За доверенным прокси выставите `TRUST_PROXY=true` и очищайте XFF на edge, иначе первый валидный IP из `X-Forwarded-For` (fallback `X-Real-IP`) небезопасен.
 
@@ -77,6 +78,8 @@ Query-параметры соответствуют `SearchFilters` (`src/lib/ty
   }
 }
 ```
+
+**Provider-режим.** При `USE_AVITO_PROVIDER=true` API собирает до `PROVIDER_MAX_PAGES` страниц официального провайдера, кэширует их (`PROVIDER_CACHE_TTL_SECONDS`), затем локально применяет фильтры/релевантность, сортировку и пагинацию. `total`/фасеты отражают это ограниченное окно, а не весь каталог Avito. `marketPrice` при отсутствии у провайдера считается медианой похожих и кэшируется (`MARKET_CACHE_TTL_SECONDS`).
 
 Пример:
 
@@ -222,7 +225,16 @@ curl -X POST http://localhost:3000/api/auth/request-code \
 }
 ```
 
-`demoCode` присутствует только при `DEMO_MODE=true`. В production без email-адаптера — `503 EMAIL_DELIVERY_UNAVAILABLE`.
+`demoCode` присутствует **только** при `DEMO_MODE=true`; письмо в demo не отправляется.
+
+В production (`DEMO_MODE=false`) ответ содержит только `challengeId` и `expiresAt`. Код отправляется через Resend (`RESEND_API_KEY`) или SMTP (`SMTP_URL`), обязателен `EMAIL_FROM`.
+
+| Ситуация | Ответ |
+| --- | --- |
+| email-провайдер/`EMAIL_FROM` не настроены | `503 EMAIL_DELIVERY_UNAVAILABLE` до создания challenge |
+| отправка письма не удалась | challenge удаляется, `502 EMAIL_DELIVERY_FAILED` |
+| Redis задан, но OTP-хранилище недоступно | `503 AUTH_STORAGE_UNAVAILABLE` |
+| OTP создан и письмо отправлено | `200 { challengeId, expiresAt }` |
 
 ### `POST /api/auth/verify-code`
 
@@ -239,7 +251,7 @@ curl -X POST http://localhost:3000/api/auth/verify-code \
 { "user": { "id": "usr_ab12…", "email": "demo@example.com" } }
 ```
 
-Ошибки: `INVALID_CODE` (с `details.attemptsLeft`), `CODE_EXPIRED`, `INVALID_CHALLENGE`, `TOO_MANY_ATTEMPTS`.
+Ошибки: `INVALID_CODE` (с `details.attemptsLeft`), `CODE_EXPIRED`, `INVALID_CHALLENGE`, `TOO_MANY_ATTEMPTS`, `503 AUTH_STORAGE_UNAVAILABLE` при недоступном Redis-хранилище.
 
 ### `POST /api/auth/logout`
 
@@ -273,7 +285,9 @@ curl -X POST http://localhost:3000/api/saved-searches \
 
 `queryString` нормализуется через `parseSearchFilters`; заголовок строится из q + города/категории/цены, если не передан.
 
-> В demo `SavedSearch.newMatchesCount` — это **число совпадений на последней проверке** (`refresh`), а не количество непрочитанных новых объявлений. Уведомления о проверках хранятся отдельно и дедуплицируются; приветственное system-уведомление создаётся один раз за жизнь пользователя.
+> `SavedSearch.newMatchesCount` — число **новых** совпадений с последней проверки (`externalId ?? id`, которых не было в `seenListingIds`). `seenListingIds` — просмотренные ID (до 1000), обновляется refresh. При создании поиска сохраняется baseline текущих совпадений, поэтому первый refresh не присылает старые объявления. Welcome system-уведомление создаётся один раз.
+
+> В `DATA_MODE=database` пользователи, сохранённые поиски и уведомления хранятся в PostgreSQL (`PrismaStore`). `SavedSearch.seenListingIds` — просмотренные ID для refresh; поле опционально для UI и может приходить как `[]`.
 
 ### `PATCH /api/saved-searches/[id]`
 
@@ -335,7 +349,9 @@ curl -X POST http://localhost:3000/api/saved-searches \
   "timestamp": "2026-04-01T10:00:00.000Z",
   "checks": {
     "dbConfigured": true,
+    "redisConfigured": false,
     "emailConfigured": false,
+    "emailProvider": null,
     "cronConfigured": true
   }
 }
@@ -354,12 +370,12 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 
 Также поддерживаются `x-cron-secret` и `?secret=`. Без `CRON_SECRET` — `503 CRON_NOT_CONFIGURED`, с неверным — `401`. `?force=1` игнорирует throttle 30 минут.
 
-Refresh обновляет `lastCheckedAt` и `newMatchesCount` (число совпадений на проверке). Повторный запуск в течение 24 часов не создаёт второе уведомление по тому же поиску (dedupe по href). В demo тело уведомления честно сообщает, что новых объявлений в каталоге нет.
+Refresh собирает все совпадения поиска (в provider-режиме — с `bypassProviderCache`), сравнивает `externalId ?? listing.id` с `seenListingIds` и создаёт одно уведомление «Новые объявления по сохранённому поиску» только при наличии новых. Пустой `seenListingIds` — baseline без уведомления. `newMatchesCount` = число новых, `seenListingIds` обновляется объединением. Повторный запуск без новых ничего не создаёт; throttle 30 минут, короткий dedupe по href. В demo новых объявлений нет, поэтому после baseline уведомления не появляются.
 
 Ответ:
 
 ```json
-{ "checked": 2, "notificationsCreated": 1, "skipped": 0, "demo": true }
+{ "checked": 2, "notificationsCreated": 1, "newMatches": 1, "skipped": 0, "demo": true }
 ```
 
 В `vercel.json` cron вызывается каждые 30 минут; Vercel добавляет `Authorization: Bearer $CRON_SECRET`, если переменная задана в проекте.

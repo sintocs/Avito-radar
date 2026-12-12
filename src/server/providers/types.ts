@@ -1,5 +1,9 @@
 import type { Listing, SearchFilters, Seller, SellerReview } from "../../lib/types";
 
+export interface ProviderSearchOptions {
+  bypassCache?: boolean;
+}
+
 /**
  * Абстракция источника объявлений.
  * Demo — локальные фикстуры; Avito — только официальный API (без scraping).
@@ -8,7 +12,7 @@ export interface ListingProvider {
   readonly name: "demo" | "avito";
   readonly demo: boolean;
   isConfigured(): boolean;
-  searchListings(filters: SearchFilters): Promise<Listing[]>;
+  searchListings(filters: SearchFilters, options?: ProviderSearchOptions): Promise<Listing[]>;
   getSeller(id: string): Promise<Seller | null>;
   getSellerReviews(sellerId: string): Promise<SellerReview[]>;
 }

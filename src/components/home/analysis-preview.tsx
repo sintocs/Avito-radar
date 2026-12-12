@@ -62,7 +62,7 @@ export function AnalysisPreview() {
             <span className="hidden font-normal text-muted sm:inline">· 6 факторов</span>
           </span>
           <Badge tone="neutral" size="sm" icon={<Sparkles />}>
-            Демо
+            Пример
           </Badge>
         </div>
 

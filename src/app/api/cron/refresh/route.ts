@@ -30,7 +30,7 @@ function authorize(request: Request): string | null {
 }
 
 async function handle(request: Request) {
-  const limited = enforceRateLimit(request, "cron", 10, 60_000);
+  const limited = await enforceRateLimit(request, "cron", 10, 60_000);
   if (!limited.result.allowed) return rateLimitedResponse(limited.result.retryAfterSeconds);
 
   const authorizationError = authorize(request);

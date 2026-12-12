@@ -154,18 +154,22 @@ export function SavedSearchesList({ initialSearches }: SavedSearchesListProps) {
                   tone="accent"
                   size="sm"
                   dot
-                  title="Количество объявлений, подходящих под сохранённый запрос"
+                  title="Новые объявления, найденные при последней проверке"
                 >
                   {formatNumber(search.newMatchesCount)}{" "}
-                  {pluralize(search.newMatchesCount, ["совпадение", "совпадения", "совпадений"])} по поиску
+                  {pluralize(search.newMatchesCount, [
+                    "новое совпадение",
+                    "новых совпадения",
+                    "новых совпадений",
+                  ])}
                 </Badge>
               ) : (
                 <Badge
                   tone="neutral"
                   size="sm"
-                  title="Количество объявлений, подходящих под сохранённый запрос"
+                  title="С последней проверки новых объявлений не появилось"
                 >
-                  0 совпадений по поиску
+                  Пока нет новых
                 </Badge>
               )}
             </div>

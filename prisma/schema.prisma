@@ -12,6 +12,7 @@ model User {
   email         String         @unique
   name          String?
   createdAt     DateTime       @default(now())
+  welcomeSentAt DateTime?
   savedSearches SavedSearch[]
   notifications Notification[]
   otpChallenges OtpChallenge[]
@@ -44,6 +45,7 @@ model SavedSearch {
   createdAt       DateTime @default(now())
   lastCheckedAt   DateTime @default(now())
   newMatchesCount Int      @default(0)
+  seenListingIds  String[] @default([])
 
   @@index([userId, createdAt])
   @@index([notify])
@@ -106,6 +108,7 @@ model Listing {
   viewsCount      Int?
   source          String   @default("demo")
   marketPrice     Int?
+  externalId      String?  @unique
 
   @@index([category, price])
   @@index([publishedAt])

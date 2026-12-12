@@ -227,7 +227,11 @@ export function ListingCard({ item, query, className }: ListingCardProps) {
             href={listing.url}
             target="_blank"
             rel="noopener noreferrer"
-            title="Откроется Avito. В демо-режиме ссылка ведёт на поиск по названию товара."
+            title={
+              listing.source === "demo"
+                ? "Откроется Avito. В демо-режиме ссылка ведёт на поиск по названию товара."
+                : "Откроется Avito. Ссылка ведёт на оригинальное объявление продавца."
+            }
             aria-label={`Купить на Avito: ${listing.title} (откроется в новой вкладке)`}
             className={buttonClasses({
               variant: "secondary",

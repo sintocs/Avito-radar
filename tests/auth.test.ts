@@ -1,14 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { createOtpChallenge, verifyOtpChallenge } from "../src/server/auth/challenges";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createOtpChallenge, resetOtpChallengesForTests, verifyOtpChallenge } from "../src/server/auth/challenges";
 import { generateOtpCode, hashOtpCode, verifyOtpCode } from "../src/server/auth/otp";
 import {
   createSessionToken,
   SESSION_MAX_AGE_SECONDS,
   verifySessionToken,
 } from "../src/server/auth/session-token";
+import { setRedisClientForTests } from "../src/server/redis/client";
 
 const NOW = new Date("2026-04-01T10:00:00.000Z");
 const SECRET = "test-secret-with-enough-length-123456";
+
+beforeEach(() => {
+  setRedisClientForTests(null);
+  resetOtpChallengesForTests();
+});
 
 describe("session token: HMAC-подпись", () => {
   it("подписывает и проверяет токен", () => {
@@ -55,25 +61,29 @@ describe("OTP: хранение только хеша и проверка", () =
     expect(verifyOtpCode("123456", "other-salt", hash)).toBe(false);
   });
 
-  it("challenge одноразовый, код не хранится в открытом виде", () => {
-    const challenge = createOtpChallenge("User@Example.com", NOW);
+  it("challenge одноразовый, код не хранится в открытом виде", async () => {
+    const challenge = await createOtpChallenge("User@Example.com", NOW);
     expect(challenge.email).toBe("user@example.com");
     const wrong = challenge.code === "000000" ? "000001" : "000000";
-    const failed = verifyOtpChallenge(challenge.challengeId, wrong, NOW);
+    const failed = await verifyOtpChallenge(challenge.challengeId, wrong, NOW);
     expect(failed.ok).toBe(false);
     if (!failed.ok) expect(failed.code).toBe("INVALID_CODE");
 
-    const success = verifyOtpChallenge(challenge.challengeId, challenge.code, NOW);
+    const success = await verifyOtpChallenge(challenge.challengeId, challenge.code, NOW);
     expect(success).toEqual({ ok: true, email: "user@example.com" });
 
-    const reused = verifyOtpChallenge(challenge.challengeId, challenge.code, NOW);
+    const reused = await verifyOtpChallenge(challenge.challengeId, challenge.code, NOW);
     expect(reused.ok).toBe(false);
     if (!reused.ok) expect(reused.code).toBe("NOT_FOUND");
   });
 
-  it("challenge истекает через 10 минут", () => {
-    const challenge = createOtpChallenge("user@example.com", NOW);
-    const expired = verifyOtpChallenge(challenge.challengeId, challenge.code, new Date(NOW.getTime() + 11 * 60_000));
+  it("challenge истекает через 10 минут", async () => {
+    const challenge = await createOtpChallenge("user@example.com", NOW);
+    const expired = await verifyOtpChallenge(
+      challenge.challengeId,
+      challenge.code,
+      new Date(NOW.getTime() + 11 * 60_000),
+    );
     expect(expired.ok).toBe(false);
     if (!expired.ok) expect(expired.code).toBe("EXPIRED");
   });

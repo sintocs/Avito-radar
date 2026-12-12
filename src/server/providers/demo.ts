@@ -2,7 +2,7 @@ import type { Listing, SearchFilters, Seller, SellerReview } from "../../lib/typ
 import { getDemoDataset } from "../demo/data";
 import { parseQuery } from "../analysis/query-parser";
 import { stemTokenize } from "../analysis/text";
-import type { ListingProvider } from "./types";
+import type { ListingProvider, ProviderSearchOptions } from "./types";
 
 /** Провайдер демо-данных: те же фикстуры, что использует каталог. */
 export class DemoProvider implements ListingProvider {
@@ -13,7 +13,7 @@ export class DemoProvider implements ListingProvider {
     return true;
   }
 
-  async searchListings(filters: SearchFilters): Promise<Listing[]> {
+  async searchListings(filters: SearchFilters, _options?: ProviderSearchOptions): Promise<Listing[]> {
     const data = getDemoDataset();
     const parsed = parseQuery(filters.q ?? "");
     const keywords = parsed.keywords.map((keyword) => stemTokenize(keyword)).flat();

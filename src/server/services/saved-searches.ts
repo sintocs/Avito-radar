@@ -2,10 +2,12 @@ import { CATEGORIES, CONDITIONS } from "../../lib/constants";
 import { buildSearchQueryString, parseSearchFilters } from "../../lib/search-params";
 import type { AppNotification, SavedSearch, SearchFilters } from "../../lib/types";
 import { formatPrice } from "../../lib/utils";
-import { demoStore } from "../repositories/demo-store";
+import { getStore } from "../repositories";
+import { collectMatchingListings } from "./catalog";
 
 export const SAVED_SEARCH_LIMIT = 20;
 export const WELCOME_NOTIFICATION_TITLE = "Добро пожаловать в Авито Радар";
+const MAX_BASELINE_IDS = 1_000;
 
 export class SavedSearchLimitError extends Error {
   readonly code = "SAVED_SEARCH_LIMIT";
@@ -59,7 +61,7 @@ export function buildSavedSearchTitle(filters: SearchFilters): string {
 }
 
 export async function getSavedSearches(userId: string): Promise<SavedSearch[]> {
-  return demoStore.getSavedSearches(userId);
+  return getStore().getSavedSearches(userId);
 }
 
 export async function createSavedSearch(
@@ -71,24 +73,37 @@ export async function createSavedSearch(
     throw new SavedSearchValidationError("Добавьте поисковый запрос или хотя бы один фильтр.");
   }
 
-  const existingCount = await demoStore.countSavedSearches(userId);
+  const store = getStore();
+  const existingCount = await store.countSavedSearches(userId);
   if (existingCount >= SAVED_SEARCH_LIMIT) throw new SavedSearchLimitError();
 
   const queryString = buildSearchQueryString(filters);
   const title = (input.title?.trim() || buildSavedSearchTitle(filters)).slice(0, 120);
 
-  const search = await demoStore.createSavedSearch({
+  let baselineIds: string[] = [];
+  try {
+    const baseline = await collectMatchingListings(filters);
+    baselineIds = [
+      ...new Set(baseline.items.map((item) => item.listing.externalId ?? item.listing.id)),
+    ].slice(0, MAX_BASELINE_IDS);
+  } catch {
+    // demo/legacy: baseline можно оставить пустым, первый refresh его заполнит без уведомления
+    baselineIds = [];
+  }
+
+  const search = await store.createSavedSearch({
     userId,
     title,
     filters,
     queryString,
     notify: input.notify ?? true,
+    seenListingIds: baselineIds,
   });
 
   if (existingCount === 0) {
-    const shouldSendWelcome = await demoStore.claimWelcomeNotification(userId, WELCOME_NOTIFICATION_TITLE);
+    const shouldSendWelcome = await store.claimWelcomeNotification(userId, WELCOME_NOTIFICATION_TITLE);
     if (shouldSendWelcome) {
-      await demoStore.createNotification({
+      await store.createNotification({
         userId,
         kind: "system",
         title: WELCOME_NOTIFICATION_TITLE,
@@ -108,18 +123,18 @@ export async function updateSavedSearch(
 ): Promise<SavedSearch | null> {
   const payload: { notify?: boolean } = {};
   if (patch.notify !== undefined) payload.notify = Boolean(patch.notify);
-  if (Object.keys(payload).length === 0) return (await demoStore.getSavedSearches(userId)).find((item) => item.id === id) ?? null;
-  return demoStore.updateSavedSearch(userId, id, payload);
+  if (Object.keys(payload).length === 0) return (await getStore().getSavedSearches(userId)).find((item) => item.id === id) ?? null;
+  return getStore().updateSavedSearch(userId, id, payload);
 }
 
 export async function deleteSavedSearch(userId: string, id: string): Promise<boolean> {
-  return demoStore.deleteSavedSearch(userId, id);
+  return getStore().deleteSavedSearch(userId, id);
 }
 
 export async function getNotifications(userId: string): Promise<AppNotification[]> {
-  return demoStore.listNotifications(userId);
+  return getStore().listNotifications(userId);
 }
 
 export async function markNotificationsRead(userId: string, ids?: string[]): Promise<void> {
-  await demoStore.markNotificationsRead(userId, ids);
+  await getStore().markNotificationsRead(userId, ids);
 }

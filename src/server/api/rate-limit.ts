@@ -1,3 +1,5 @@
+import { getRedis } from "../redis/client";
+
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
@@ -21,11 +23,25 @@ function bucketStore(): Map<string, TokenBucket> {
   return globalStore.__avitoRadarRateLimit;
 }
 
-/**
- * In-memory token bucket. В одном инстансе работает без внешних зависимостей;
- * для multi-instance production нужен Redis (см. docs/architecture.md).
- */
-export function consumeRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
+/** Атомарное fixed-window окно: INCR + PEXPIRE, возвращает [count, pttl]. */
+const REDIS_RATE_LIMIT_SCRIPT = `
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('PTTL', KEYS[1])
+return {current, ttl}
+`;
+
+let warnedFallback = false;
+
+function warnFallback(): void {
+  if (warnedFallback) return;
+  warnedFallback = true;
+  console.warn("[rate-limit] Redis недоступен — использую in-memory fallback.");
+}
+
+function consumeInMemory(key: string, limit: number, windowMs: number): RateLimitResult {
   const store = bucketStore();
   const now = Date.now();
   const bucket = store.get(key);
@@ -59,4 +75,44 @@ export function consumeRateLimit(key: string, limit: number, windowMs: number): 
     remaining: Math.floor(tokens - 1),
     retryAfterSeconds: 0,
   };
+}
+
+function parseRedisResult(raw: unknown): { count: number; ttlMs: number } | null {
+  if (!Array.isArray(raw) || raw.length < 2) return null;
+  const count = Number(raw[0]);
+  const ttlMs = Number(raw[1]);
+  if (!Number.isFinite(count) || count < 0) return null;
+  if (!Number.isFinite(ttlMs)) return null;
+  return { count, ttlMs };
+}
+
+/**
+ * Distributed fixed-window rate limit через Redis.
+ * Без REDIS_URL — in-memory token bucket; при ошибке Redis — безопасный fallback в память.
+ */
+export async function consumeRateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
+  const redis = getRedis();
+  if (redis) {
+    try {
+      const redisKey = `ar:rl:${limit}:${windowMs}:${key}`;
+      const raw = await redis.eval(REDIS_RATE_LIMIT_SCRIPT, 1, redisKey, windowMs);
+      const parsed = parseRedisResult(raw);
+      if (!parsed) throw new Error("Unexpected rate limit response");
+
+      const allowed = parsed.count <= limit;
+      const retryAfterSeconds = allowed
+        ? 0
+        : Math.max(1, Math.ceil((parsed.ttlMs > 0 ? parsed.ttlMs : windowMs) / 1000));
+
+      return {
+        allowed,
+        remaining: Math.max(0, limit - parsed.count),
+        retryAfterSeconds,
+      };
+    } catch {
+      warnFallback();
+    }
+  }
+
+  return consumeInMemory(key, limit, windowMs);
 }
