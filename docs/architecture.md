@@ -79,7 +79,7 @@
 
 `src/server/data/load.ts`:
 
-- `DATA_MODE=demo` → `getDemoDataset()` (38 объявлений, 7 продавцов, 148 отзывов; даты относительны моменту старта процесса). Линейка: 11 MacBook (M1–M5 + неполный Air 13), 16 iPhone (12, модели 13–17 включая Pro/Pro Max, Air), 5 городов.
+- `DATA_MODE=demo` → `getDemoDataset()` (63 объявления, 7 продавцов, 148 отзывов; даты относительны моменту старта процесса). Линейка: 36 MacBook (M1–M5, 30 в Москве, включая неполный Air 13), 16 iPhone (12, модели 13–17 включая Pro/Pro Max, Air), 5 городов.
 - `DATA_MODE=database` → `loadDatabaseCatalog()` через Prisma.
 
 `src/server/providers/*` — архитектура для внешних источников. `ListingProvider` описывает поиск, продавца и отзывы. `DemoProvider` оборачивает фикстуры, `AvitoProvider` — официальный API. Провайдеры не используются в demo-пайплайне поиска; это точка расширения.
