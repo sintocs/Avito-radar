@@ -9,6 +9,7 @@ import { FactorBreakdown } from "@/components/listing/factor-breakdown";
 import { ListingGallery } from "@/components/listing/listing-gallery";
 import { PriceAnalysisSection } from "@/components/listing/price-analysis";
 import { PriceBox } from "@/components/listing/price-box";
+import { PurchaseCta } from "@/components/listing/purchase-cta";
 import { ScorePanel } from "@/components/listing/score-panel";
 import { SellerCard } from "@/components/listing/seller-card";
 import { WarningsList } from "@/components/listing/warnings-list";
@@ -186,6 +187,15 @@ export default async function ListingPage({ params, searchParams }: ListingPageP
             </div>
           </Card>
         </div>
+      </div>
+
+      <div className="mt-6">
+        <PurchaseCta
+          listing={listing}
+          seller={seller}
+          backHref={backHref}
+          backLabel={q ? "К результатам поиска" : "Ко всем объявлениям"}
+        />
       </div>
     </section>
   );

@@ -12,6 +12,7 @@ const STRICT_ALPHA_MODIFIERS = new Set([
   "slim",
   "detect",
   "oled",
+  "air",
 ]);
 
 export interface RelevanceEvaluation {

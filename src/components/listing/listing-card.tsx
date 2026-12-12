@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   CheckCircle2,
+  ExternalLink,
   ImageOff,
   Info,
   MapPin,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
 import { RiskBadge } from "@/components/ui/level-badge";
 import { ScoreRing } from "@/components/ui/score-ring";
 import { SellerAvatar } from "@/components/ui/seller-avatar";
@@ -196,28 +198,47 @@ export function ListingCard({ item, query, className }: ListingCardProps) {
           </ul>
         ) : null}
 
-        <div className="mt-auto flex items-end justify-between gap-3 border-t border-border/80 pt-3">
-          {topWarning ? (
-            <p className={cn("flex min-w-0 items-start gap-1.5 text-[0.68rem] leading-snug", toneText[warningTone])}>
-              <WarningIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="line-clamp-2">
-                {topWarning.title}
-                {analysis.warnings.length > 1 ? ` · ещё ${analysis.warnings.length - 1}` : ""}
-              </span>
-            </p>
-          ) : (
-            <p className="flex items-center gap-1.5 text-[0.68rem] font-medium text-success">
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Предупреждений нет
-            </p>
-          )}
-          <Link
-            href={href}
-            className="relative inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full text-[0.72rem] font-semibold text-accent-strong transition-colors after:absolute after:-inset-x-1 after:-inset-y-0.5 after:content-[''] hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        <div className="mt-auto border-t border-border/80 pt-3">
+          <div className="flex items-end justify-between gap-3">
+            {topWarning ? (
+              <p className={cn("flex min-w-0 items-start gap-1.5 text-[0.68rem] leading-snug", toneText[warningTone])}>
+                <WarningIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="line-clamp-2">
+                  {topWarning.title}
+                  {analysis.warnings.length > 1 ? ` · ещё ${analysis.warnings.length - 1}` : ""}
+                </span>
+              </p>
+            ) : (
+              <p className="flex items-center gap-1.5 text-[0.68rem] font-medium text-success">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Предупреждений нет
+              </p>
+            )}
+            <Link
+              href={href}
+              className="relative inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full text-[0.72rem] font-semibold text-accent-strong transition-colors after:absolute after:-inset-x-1 after:-inset-y-0.5 after:content-[''] hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Разбор
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <a
+            href={listing.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Откроется Avito. В демо-режиме ссылка ведёт на поиск по названию товара."
+            aria-label={`Купить на Avito: ${listing.title} (откроется в новой вкладке)`}
+            className={buttonClasses({
+              variant: "secondary",
+              size: "sm",
+              fullWidth: true,
+              className: "mt-2.5 text-accent-strong",
+            })}
           >
-            Разбор
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+            Купить на Avito
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
         </div>
       </div>
     </article>

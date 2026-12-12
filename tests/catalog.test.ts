@@ -28,6 +28,17 @@ describe("catalog: поиск и демо-каталог", () => {
     );
     const clean = result.items.find((item) => item.listing.id === "lst-iphone13-clean");
     expect(clean!.analysis.overallScore).toBeGreaterThan(suspicious!.analysis.overallScore);
+    expect(result.items.map((item) => [item.listing.id, item.analysis.overallScore])).toEqual([
+      ["lst-iphone13-clean", 93],
+      ["lst-iphone13-natalia", 88],
+      ["lst-iphone13-techno", 88],
+      ["lst-iphone13-oksana", 76],
+      ["lst-iphone13-suspect", 57],
+    ]);
+
+    const withoutBudget = await searchListings({ q: "iPhone 13" });
+    expect(withoutBudget.total).toBe(6);
+    expect(withoutBudget.items.map((item) => item.listing.id)).toContain("lst-iphone13-pro-dmitry");
   });
 
   it("карточка с q сохраняет балл поисковой выдачи", async () => {
@@ -64,8 +75,13 @@ describe("catalog: поиск и демо-каталог", () => {
     expect(ps5.items[0].listing.id).toBe("lst-ps5-slim");
 
     const macbookPro = await searchListings({ q: "MacBook Pro 14" });
-    expect(macbookPro.total).toBe(1);
-    expect(macbookPro.items[0].listing.id).toBe("lst-macbook-pro-14");
+    expect(macbookPro.total).toBe(4);
+    expect(macbookPro.items.map((item) => item.listing.id).sort()).toEqual([
+      "lst-macbook-pro-14",
+      "lst-macbook-pro-14-m2",
+      "lst-macbook-pro-14-m4",
+      "lst-macbook-pro-14-m5",
+    ]);
 
     const switchOled = await searchListings({ q: "Nintendo Switch OLED" });
     expect(switchOled.total).toBe(1);
@@ -78,15 +94,143 @@ describe("catalog: поиск и демо-каталог", () => {
     const airpods = await searchListings({ q: "AirPods Max" });
     expect(airpods.total).toBe(1);
     expect(airpods.items[0].listing.id).toBe("lst-airpods-max");
+
+    const iphoneAir = await searchListings({ q: "iPhone Air" });
+    expect(iphoneAir.total).toBe(1);
+    expect(iphoneAir.items[0].listing.id).toBe("lst-iphone-air-oksana");
+  });
+
+  it("широкие запросы MacBook и поколения M1–M5", async () => {
+    const allMacbooks = await searchListings({ q: "MacBook" });
+    expect(allMacbooks.total).toBe(11);
+    expect(allMacbooks.items.every((item) => item.listing.category === "laptops")).toBe(true);
+    expect(allMacbooks.items.map((item) => item.listing.id)).toEqual(
+      expect.arrayContaining([
+        "lst-macbook-air-m1",
+        "lst-macbook-pro-13-m1",
+        "lst-macbook-air-m2",
+        "lst-macbook-pro-14-m2",
+        "lst-macbook-air-m3",
+        "lst-macbook-pro-14",
+        "lst-macbook-air-m4",
+        "lst-macbook-pro-14-m4",
+        "lst-macbook-pro-16-m4-max",
+        "lst-macbook-pro-14-m5",
+        "lst-macbook-air-missing",
+      ]),
+    );
+
+    const generations: Record<string, string[]> = {
+      M1: ["lst-macbook-air-m1", "lst-macbook-pro-13-m1"],
+      M2: ["lst-macbook-air-m2", "lst-macbook-pro-14-m2"],
+      M3: ["lst-macbook-air-m3", "lst-macbook-pro-14"],
+      M4: ["lst-macbook-air-m4", "lst-macbook-pro-14-m4", "lst-macbook-pro-16-m4-max"],
+      M5: ["lst-macbook-pro-14-m5"],
+    };
+    for (const [generation, expectedIds] of Object.entries(generations)) {
+      const result = await searchListings({ q: `MacBook ${generation}` });
+      expect(result.total).toBe(expectedIds.length);
+      expect(result.items.map((item) => item.listing.id).sort()).toEqual([...expectedIds].sort());
+    }
+
+    const latest = await searchListings({ q: "MacBook M5" });
+    expect(latest.total).toBe(1);
+    expect(latest.items[0].listing.id).toBe("lst-macbook-pro-14-m5");
+  });
+
+  it("широкий запрос iPhone и поколения 13–17 + Air", async () => {
+    const firstPage = await searchListings({ q: "iPhone", page: 1 });
+    const secondPage = await searchListings({ q: "iPhone", page: 2 });
+    expect(firstPage.total).toBe(16);
+    const allIds = [...firstPage.items, ...secondPage.items].map((item) => item.listing.id);
+    expect(allIds).toEqual(
+      expect.arrayContaining([
+        "lst-iphone12-marina",
+        "lst-iphone13-suspect",
+        "lst-iphone13-clean",
+        "lst-iphone14-techno",
+        "lst-iphone14-pro-natalia",
+        "lst-iphone15-techno",
+        "lst-iphone15-pro-max-dmitry",
+        "lst-iphone16-natalia",
+        "lst-iphone16-pro-dmitry",
+        "lst-iphone17-techno",
+        "lst-iphone17-pro-max-dmitry",
+        "lst-iphone-air-oksana",
+      ]),
+    );
+
+    const generations: Record<string, string[]> = {
+      "iPhone 14": ["lst-iphone14-techno", "lst-iphone14-pro-natalia"],
+      "iPhone 15": ["lst-iphone15-techno", "lst-iphone15-pro-max-dmitry"],
+      "iPhone 16": ["lst-iphone16-natalia", "lst-iphone16-pro-dmitry"],
+      "iPhone 17": ["lst-iphone17-techno", "lst-iphone17-pro-max-dmitry"],
+    };
+    for (const [query, expectedIds] of Object.entries(generations)) {
+      const result = await searchListings({ q: query });
+      expect(result.total).toBe(expectedIds.length);
+      expect(result.items.map((item) => item.listing.id).sort()).toEqual([...expectedIds].sort());
+    }
+
+    const latest = await searchListings({ q: "iPhone 17 Pro Max" });
+    expect(latest.total).toBe(1);
+    expect(latest.items[0].listing.id).toBe("lst-iphone17-pro-max-dmitry");
+  });
+
+  it("новые лоты консистентны: 40–70 слов, полные характеристики, без копипаста", async () => {
+    const newIds = [
+      "lst-macbook-air-m1",
+      "lst-macbook-pro-13-m1",
+      "lst-macbook-air-m3",
+      "lst-macbook-air-m4",
+      "lst-macbook-pro-14-m2",
+      "lst-macbook-pro-14-m4",
+      "lst-macbook-pro-16-m4-max",
+      "lst-macbook-pro-14-m5",
+      "lst-iphone14-pro-natalia",
+      "lst-iphone15-techno",
+      "lst-iphone15-pro-max-dmitry",
+      "lst-iphone16-natalia",
+      "lst-iphone16-pro-dmitry",
+      "lst-iphone17-techno",
+      "lst-iphone17-pro-max-dmitry",
+      "lst-iphone-air-oksana",
+    ];
+
+    for (const id of newIds) {
+      const detail = await getListingDetail(id);
+      expect(detail, id).not.toBeNull();
+      const item = detail!;
+      expect(item.listing.marketPrice, id).toBeGreaterThan(0);
+      expect(item.listing.images.length, id).toBeGreaterThan(0);
+      expect(item.analysis.descriptionQuality.wordCount, id).toBeGreaterThanOrEqual(40);
+      expect(item.analysis.descriptionQuality.wordCount, id).toBeLessThanOrEqual(70);
+      expect(item.analysis.descriptionQuality.suspiciousPhrases, id).toEqual([]);
+      expect(item.analysis.descriptionQuality.duplicateOf, id).toBeUndefined();
+      expect(item.analysis.photos.mismatch, id).toBe(false);
+
+      const labels = item.listing.characteristics.map((characteristic) => characteristic.label);
+      const required =
+        item.listing.category === "laptops"
+          ? ["Процессор", "Память", "Накопитель", "Состояние", "Аккумулятор", "Комплектация"]
+          : ["Модель", "Память", "Состояние", "Аккумулятор", "Комплектация"];
+      expect(labels, id).toEqual(expect.arrayContaining(required));
+    }
+
+    const air = await getListingDetail("lst-iphone-air-oksana");
+    expect(air!.analysis.warnings.map((warning) => warning.code)).toContain("seller_fraud_high");
   });
 
   it("lowRiskShare считает уникальных продавцов, а не объявления", async () => {
-    const smartphones = await searchListings({ q: "", category: "smartphones" });
-    expect(smartphones.total).toBe(9);
-    const sellers = new Set(smartphones.items.map((item) => item.seller.id));
+    const firstPage = await searchListings({ q: "", category: "smartphones", page: 1 });
+    const secondPage = await searchListings({ q: "", category: "smartphones", page: 2 });
+    expect(firstPage.total).toBe(17);
+    const sellers = new Set(
+      [...firstPage.items, ...secondPage.items].map((item) => item.seller.id),
+    );
     expect(sellers.size).toBe(6);
-    // 4 низкорисковых продавца из 6 уникальных; по объявлениям было бы 7/9.
-    expect(smartphones.summary.lowRiskShare).toBe(67);
+    // 4 низкорисковых продавца из 6 уникальных; по объявлениям доля была бы выше.
+    expect(firstPage.summary.lowRiskShare).toBe(67);
   });
 
   it("сводка и фасеты считаются по всей выдаче", async () => {
@@ -125,11 +269,11 @@ describe("catalog: поиск и демо-каталог", () => {
 
   it("фильтрует по городу и радиусу через haversine", async () => {
     const moscowOnly = await searchListings({ q: "", city: "Москва", radiusKm: 0 });
-    expect(moscowOnly.total).toBe(13);
+    expect(moscowOnly.total).toBe(25);
     expect(moscowOnly.items.every((item) => item.listing.city === "Москва")).toBe(true);
 
     const aroundMoscow = await searchListings({ q: "", city: "Москва", radiusKm: 50 });
-    expect(aroundMoscow.total).toBe(18);
+    expect(aroundMoscow.total).toBe(32);
     const cityFacets = aroundMoscow.facets.cities.map((facet) => facet.value);
     expect(cityFacets).toContain("Химки");
     expect(cityFacets).toContain("Балашиха");
@@ -143,7 +287,7 @@ describe("catalog: поиск и демо-каталог", () => {
     expect(trusted.items.every((item) => item.seller.rating >= 4.8)).toBe(true);
 
     const fresh = await searchListings({ q: "", publishedWithinDays: 1 });
-    expect(fresh.total).toBe(2);
+    expect(fresh.total).toBe(3);
     for (const item of fresh.items) {
       expect(Date.now() - new Date(item.listing.publishedAt).getTime()).toBeLessThanOrEqual(DAY_MS);
     }
@@ -179,17 +323,20 @@ describe("catalog: поиск и демо-каталог", () => {
 
   it("пагинация по 12 объявлений", async () => {
     const first = await searchListings({ q: "", page: 1 });
-    expect(first.total).toBe(22);
-    expect(first.totalPages).toBe(2);
+    expect(first.total).toBe(38);
+    expect(first.totalPages).toBe(4);
     expect(first.items).toHaveLength(12);
 
     const second = await searchListings({ q: "", page: 2 });
-    expect(second.items).toHaveLength(10);
+    expect(second.items).toHaveLength(12);
     expect(second.items.every((item) => !first.items.some((other) => other.listing.id === item.listing.id))).toBe(true);
 
+    const fourth = await searchListings({ q: "", page: 4 });
+    expect(fourth.items).toHaveLength(2);
+
     const tooFar = await searchListings({ q: "", page: 99 });
-    expect(tooFar.page).toBe(2);
-    expect(tooFar.items).toHaveLength(10);
+    expect(tooFar.page).toBe(4);
+    expect(tooFar.items).toHaveLength(2);
   });
 
   it("карточка объявления содержит анализ и предупреждения", async () => {
@@ -219,6 +366,6 @@ describe("catalog: поиск и демо-каталог", () => {
     expect(featured!.analysis.overallScore).toBeGreaterThan(0);
 
     const meta = await getCatalogMeta();
-    expect(meta).toEqual({ listings: 22, sellers: 7, reviews: 148, cities: 5, demo: true });
+    expect(meta).toEqual({ listings: 38, sellers: 7, reviews: 148, cities: 5, demo: true });
   });
 });

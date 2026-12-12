@@ -58,7 +58,7 @@ export function PriceBox({ listing, price, className }: PriceBoxProps) {
         rel="noopener noreferrer"
         className={buttonClasses({ variant: "secondary", size: "md", fullWidth: true, className: "mt-4" })}
       >
-        Открыть на Avito
+        Купить на Avito
         <ExternalLink className="h-4 w-4" aria-hidden="true" />
       </a>
       <p className="mt-2 text-[0.64rem] leading-relaxed text-muted">
