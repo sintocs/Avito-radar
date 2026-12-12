@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id
+  email         String         @unique
+  name          String?
+  createdAt     DateTime       @default(now())
+  savedSearches SavedSearch[]
+  notifications Notification[]
+  otpChallenges OtpChallenge[]
+}
+
+model OtpChallenge {
+  id        String    @id
+  email     String
+  codeHash  String
+  salt      String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([email, createdAt])
+  @@index([expiresAt])
+}
+
+model SavedSearch {
+  id              String   @id
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  queryString     String
+  filters         Json
+  notify          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  lastCheckedAt   DateTime @default(now())
+  newMatchesCount Int      @default(0)
+
+  @@index([userId, createdAt])
+  @@index([notify])
+}
+
+model Notification {
+  id        String    @id
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  title     String
+  body      String
+  href      String
+  imageUrl  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+model Seller {
+  id                  String           @id
+  name                String
+  city                String
+  rating              Float
+  reviewsCount        Int
+  joinedAt            DateTime
+  activeListings      Int              @default(0)
+  closedDeals         Int              @default(0)
+  responseTimeMinutes Int?
+  isVerified          Boolean          @default(false)
+  isBusiness          Boolean          @default(false)
+  reviewBreakdown     Json?
+  ratingHistory       Json
+  listings            Listing[]
+  reviews             Review[]
+  ratingSnapshots     RatingSnapshot[]
+}
+
+model Listing {
+  id              String   @id
+  title           String
+  description     String
+  price           Int
+  city            String
+  region          String?
+  lat             Float?
+  lng             Float?
+  publishedAt     DateTime
+  condition       String
+  category        String
+  delivery        String
+  imageUrls       Json
+  imageLabels     Json
+  url             String
+  sellerId        String
+  seller          Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  characteristics Json
+  viewsCount      Int?
+  source          String   @default("demo")
+  marketPrice     Int?
+
+  @@index([category, price])
+  @@index([publishedAt])
+  @@index([sellerId])
+  @@index([city])
+}
+
+model Review {
+  id                    String   @id
+  sellerId              String
+  seller                Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  authorName            String
+  rating                Int
+  text                  String
+  publishedAt           DateTime
+  authorReviewsCount    Int?
+  authorAccountAgeDays  Int?
+  dealVerified          Boolean?
+  productTitle          String?
+
+  @@index([sellerId, publishedAt])
+  @@index([publishedAt])
+}
+
+model RatingSnapshot {
+  id           String   @id
+  sellerId     String
+  seller       Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  period       DateTime
+  rating       Float
+  reviewsCount Int
+
+  @@unique([sellerId, period])
+  @@index([sellerId, period])
+}
+
+model PriceBenchmark {
+  id          String   @id
+  category    String
+  modelKey    String
+  medianPrice Int
+  sampleSize  Int
+  updatedAt   DateTime @default(now())
+
+  @@unique([category, modelKey])
+  @@index([category, modelKey])
+}

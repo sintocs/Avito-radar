@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-labelledby="t-nintendo-switch">
+  <title id="t-nintendo-switch">Nintendo Switch</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F2E6E4"/>
+      <stop offset="1" stop-color="#E3CFC9"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="70%" cy="16%" r="72%">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dev" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#20262F"/>
+      <stop offset="1" stop-color="#343C48"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A9D7E8"/>
+      <stop offset="1" stop-color="#F0C6B2"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#F8F9FB"/>
+      <stop offset="0.55" stop-color="#DDE2E9"/>
+      <stop offset="1" stop-color="#B6BEC9"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <rect width="800" height="600" fill="url(#glow)"/>
+  <g fill="none" stroke="#1B2230" stroke-opacity="0.075" stroke-width="1.2">
+    <circle cx="690" cy="78" r="46"/>
+    <circle cx="690" cy="78" r="92"/>
+    <circle cx="690" cy="78" r="138"/>
+    <circle cx="690" cy="78" r="184"/>
+  </g>
+  <circle cx="690" cy="78" r="3" fill="#1B2230" fill-opacity="0.22"/>
+  <ellipse cx="400" cy="500" rx="192" ry="26" fill="#1B2230" fill-opacity="0.1"/>
+
+    <g>
+      <rect x="300" y="152" width="200" height="296" rx="14" fill="#20262F"/>
+      <rect x="312" y="164" width="176" height="272" rx="6" fill="url(#screen)"/>
+      <path d="M312 360q44 -58 92 -24t84 24v76H312Z" fill="#3E6B67" fill-opacity="0.55"/>
+      <path d="M312 386q56 -40 108 -8t68 8v50H312Z" fill="#2E4A4C" fill-opacity="0.5"/>
+      <circle cx="440" cy="212" r="26" fill="#FFFFFF" fill-opacity="0.4"/>
+      <rect x="246" y="148" width="62" height="304" rx="30" fill="#D96A5F"/>
+      <rect x="492" y="148" width="62" height="304" rx="30" fill="#4FA9B5"/>
+      <circle cx="277" cy="220" r="18" fill="#20262F"/>
+      <circle cx="277" cy="220" r="9" fill="#414B58"/>
+      <g fill="#20262F">
+        <circle cx="266" cy="294" r="5"/>
+        <circle cx="288" cy="294" r="5"/>
+        <circle cx="277" cy="282" r="5"/>
+        <circle cx="277" cy="306" r="5"/>
+      </g>
+      <g fill="#203038">
+        <circle cx="523" cy="282" r="5"/>
+        <circle cx="523" cy="306" r="5"/>
+        <circle cx="511" cy="294" r="5"/>
+        <circle cx="535" cy="294" r="5"/>
+      </g>
+      <rect x="266" y="176" width="22" height="5" rx="2.5" fill="#20262F" fill-opacity="0.55"/>
+      <rect x="512" y="176" width="22" height="5" rx="2.5" fill="#203038" fill-opacity="0.55"/>
+      <rect x="352" y="426" width="96" height="4" rx="2" fill="#0E131A" fill-opacity="0.3"/>
+    </g>
+  <g fill="none" stroke="#1B2230" stroke-opacity="0.14" stroke-width="1.2">
+    <path d="M64 518a18 18 0 0 1 18 18"/>
+    <path d="M64 500a36 36 0 0 1 36 36"/>
+    <path d="M64 482a54 54 0 0 1 54 54"/>
+  </g>
+  <circle cx="64" cy="536" r="3" fill="#19B8B0" fill-opacity="0.75"/>
+  <rect x="1" y="1" width="798" height="598" rx="0" fill="none" stroke="#1B2230" stroke-opacity="0.06" stroke-width="2"/>
+</svg>

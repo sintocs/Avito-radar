@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-labelledby="t-playstation-5">
+  <title id="t-playstation-5">PlayStation 5</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E5EAF4"/>
+      <stop offset="1" stop-color="#CBD6EA"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="70%" cy="16%" r="72%">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="dev" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#171C24"/>
+      <stop offset="1" stop-color="#2C3442"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E3A55"/>
+      <stop offset="1" stop-color="#1A2230"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#F8F9FB"/>
+      <stop offset="0.55" stop-color="#DDE2E9"/>
+      <stop offset="1" stop-color="#B6BEC9"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <rect width="800" height="600" fill="url(#glow)"/>
+  <g fill="none" stroke="#1B2230" stroke-opacity="0.075" stroke-width="1.2">
+    <circle cx="690" cy="78" r="46"/>
+    <circle cx="690" cy="78" r="92"/>
+    <circle cx="690" cy="78" r="138"/>
+    <circle cx="690" cy="78" r="184"/>
+  </g>
+  <circle cx="690" cy="78" r="3" fill="#1B2230" fill-opacity="0.22"/>
+  <ellipse cx="400" cy="500" rx="192" ry="26" fill="#1B2230" fill-opacity="0.1"/>
+
+    <g>
+      <path d="M352 96C320 136 306 200 308 286C310 372 326 424 352 460L352 96Z" fill="url(#metal)"/>
+      <path d="M448 96C480 136 494 200 492 286C490 372 474 424 448 460L448 96Z" fill="url(#metal)"/>
+      <path d="M308 286c10 54 24 94 44 128" fill="none" stroke="#8F97A4" stroke-opacity="0.4"/>
+      <path d="M492 286c-10 54 -24 94 -44 128" fill="none" stroke="#8F97A4" stroke-opacity="0.35"/>
+      <rect x="352" y="96" width="96" height="364" rx="34" fill="#171C24"/>
+      <rect x="378" y="120" width="44" height="212" rx="22" fill="#0E1218"/>
+      <rect x="392" y="142" width="16" height="112" rx="8" fill="#33405C" fill-opacity="0.85"/>
+      <circle cx="400" cy="110" r="5" fill="#3A4354"/>
+      <path d="M348 476c-22 0 -34 18 -38 36l-6 22c-4 16 8 26 22 22 10 -3 16 -10 22 -20l6 -10h92l6 10c6 10 12 17 22 20 14 4 26 -6 22 -22l-6 -22c-4 -18 -16 -36 -38 -36Z" fill="url(#metal)"/>
+      <circle cx="366" cy="512" r="10" fill="#1B212B"/>
+      <circle cx="434" cy="512" r="10" fill="#1B212B"/>
+      <path d="M384 512h32" stroke="#1B212B" stroke-width="5" stroke-linecap="round" stroke-opacity="0.55"/>
+    </g>
+  <g fill="none" stroke="#1B2230" stroke-opacity="0.14" stroke-width="1.2">
+    <path d="M64 518a18 18 0 0 1 18 18"/>
+    <path d="M64 500a36 36 0 0 1 36 36"/>
+    <path d="M64 482a54 54 0 0 1 54 54"/>
+  </g>
+  <circle cx="64" cy="536" r="3" fill="#19B8B0" fill-opacity="0.75"/>
+  <rect x="1" y="1" width="798" height="598" rx="0" fill="none" stroke="#1B2230" stroke-opacity="0.06" stroke-width="2"/>
+</svg>

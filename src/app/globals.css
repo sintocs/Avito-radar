@@ -1,0 +1,288 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ */
+/* Дизайн-токены                                                       */
+/* ------------------------------------------------------------------ */
+
+@layer base {
+  :root {
+    /* Светлая тема — тёплая бумага и графит. */
+    --background: 247 247 243;
+    --foreground: 20 24 31;
+    --surface: 255 255 255;
+    --surface-muted: 241 241 235;
+    --border: 227 226 218;
+    --input: 143 140 128;
+    --muted: 97 102 112;
+
+    --accent: 103 87 245;
+    --accent-strong: 79 63 224;
+    --accent-foreground: 255 255 255;
+    --accent-soft: 237 235 254;
+
+    --signal: 25 184 176;
+    --signal-soft: 224 247 245;
+
+    --success: 20 108 52;
+    --success-soft: 226 246 234;
+    --warning: 138 83 6;
+    --warning-soft: 252 243 217;
+    --danger: 190 45 45;
+    --danger-soft: 253 232 232;
+
+    --shadow-color: 23 26 33;
+    color-scheme: light;
+  }
+
+  .dark {
+    /* Тёмная тема — глубокий графит, не чистый чёрный. */
+    --background: 11 15 20;
+    --foreground: 232 234 240;
+    --surface: 17 22 29;
+    --surface-muted: 22 28 37;
+    --border: 36 43 53;
+    --input: 101 112 128;
+    --muted: 152 160 173;
+
+    --accent: 139 125 255;
+    --accent-strong: 167 155 255;
+    --accent-foreground: 12 16 23;
+    --accent-soft: 34 30 63;
+
+    --signal: 45 212 201;
+    --signal-soft: 15 48 47;
+
+    --success: 74 222 128;
+    --success-soft: 19 48 32;
+    --warning: 251 191 36;
+    --warning-soft: 55 41 12;
+    --danger: 248 113 113;
+    --danger-soft: 58 24 26;
+
+    --shadow-color: 0 0 0;
+    color-scheme: dark;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: rgb(var(--border) / 0.9);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    min-height: 100dvh;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5 {
+    @apply font-display;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: rgb(var(--accent) / 0.24);
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+
+  /* Аккуратный скроллбар для всей системы. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--muted) / 0.35) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+    background-color: rgb(var(--muted) / 0.35);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--muted) / 0.55);
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Компонентные утилиты                                                */
+/* ------------------------------------------------------------------ */
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1180px] px-5 sm:px-6 lg:px-8;
+  }
+
+  .eyebrow {
+    @apply font-display text-[0.72rem] font-bold uppercase tracking-[0.18em] text-muted;
+  }
+
+  .surface-card {
+    @apply rounded-3xl border border-border bg-surface shadow-card;
+  }
+
+  .surface-glass {
+    @apply border border-border/80 bg-surface/80 backdrop-blur-xl;
+  }
+
+  .text-tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .link-muted {
+    @apply text-muted underline-offset-4 transition-colors duration-150 hover:text-foreground hover:underline;
+  }
+
+  .link-accent {
+    @apply text-accent-strong underline-offset-4 transition-colors duration-150 hover:underline;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Декоративные фоны                                                   */
+/* ------------------------------------------------------------------ */
+
+@layer utilities {
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--foreground) / 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--foreground) / 0.055) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  .bg-dots {
+    background-image: radial-gradient(rgb(var(--foreground) / 0.1) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  /* Концентрические «радарные» окружности. */
+  .bg-radar {
+    background-image: repeating-radial-gradient(
+      circle at var(--radar-x, 80%) var(--radar-y, 15%),
+      rgb(var(--accent) / 0.16) 0,
+      rgb(var(--accent) / 0.16) 1px,
+      transparent 1px,
+      transparent 52px
+    );
+  }
+
+  .bg-radar-signal {
+    background-image: repeating-radial-gradient(
+      circle at var(--radar-x, 50%) var(--radar-y, 50%),
+      rgb(var(--signal) / 0.2) 0,
+      rgb(var(--signal) / 0.2) 1px,
+      transparent 1px,
+      transparent 44px
+    );
+  }
+
+  /* Мягкий mesh: индиго, циан и тёплый отблеск. */
+  .bg-mesh {
+    background-image:
+      radial-gradient(52% 52% at 12% 6%, rgb(var(--signal) / 0.1), transparent 68%),
+      radial-gradient(48% 48% at 82% 0%, rgb(var(--accent) / 0.14), transparent 66%),
+      radial-gradient(60% 48% at 55% 108%, rgb(226 196 150 / 0.18), transparent 64%);
+  }
+
+  .dark .bg-mesh {
+    background-image:
+      radial-gradient(52% 52% at 12% 6%, rgb(var(--signal) / 0.1), transparent 68%),
+      radial-gradient(48% 48% at 82% 0%, rgb(var(--accent) / 0.2), transparent 66%),
+      radial-gradient(60% 48% at 55% 108%, rgb(var(--accent) / 0.08), transparent 64%);
+  }
+
+  .bg-ink {
+    background-image:
+      radial-gradient(80% 120% at 80% -10%, rgb(103 87 245 / 0.35), transparent 60%),
+      radial-gradient(70% 100% at 8% 110%, rgb(25 184 176 / 0.18), transparent 55%);
+  }
+
+  .mask-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, black 40%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 40%, transparent 100%);
+  }
+
+  .mask-fade-edges {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+  }
+
+  .animation-delay-100 {
+    animation-delay: 100ms;
+  }
+  .animation-delay-200 {
+    animation-delay: 200ms;
+  }
+  .animation-delay-300 {
+    animation-delay: 300ms;
+  }
+  .animation-delay-500 {
+    animation-delay: 500ms;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Уважение к reduced motion                                           */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

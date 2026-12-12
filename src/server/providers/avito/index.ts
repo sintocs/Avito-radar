@@ -1,0 +1,1 @@
+export { AvitoProvider } from "./provider";
